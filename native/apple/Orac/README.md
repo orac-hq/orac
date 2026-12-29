@@ -2,9 +2,9 @@
 
 The app shows the same pages as a browser, and it adds what a web page cannot do:
 
-- It finds Orac at home by itself, even if your computer gets a new address.
+- It finds Orac at home by itself, even if the computer with Orac gets a new address.
 - It puts buttons on the Lock Screen, in the Control Center, and on the Home Screen. On a Mac, they are in the menu bar.
-- You can ask Siri for the same things. Apple's new Siri AI needs [a shortcut](#a-shortcut-of-your-own) for this.
+- You can ask Siri to do what these buttons do. Apple's new Siri AI needs [a shortcut](#a-shortcut-of-your-own) for this.
 - You can speak to Orac, if it has a key for Claude. Push the microphone at the top right, and speak. Your words appear in the chat, and you send them with the arrow.
 - On an iPhone or an iPad that an administrator has trusted, it shows your cameras.
 - On an iPhone, you feel a small tick when you push a button.
@@ -19,13 +19,13 @@ If Orac and Home Assistant run on two computers, type the address of Orac. If no
 
 For a second house, open the app there, and push the name of the new house. You can also type its address: hold the icon of the app, and push `Another address`. On a Mac, this is in the menu `File`. Give each house a name in [its file](../../../docs/files.md#a-house-location), because without one both are called `Home`.
 
-The app then opens the house that answers. For the other one, push the name of the house on the page `Rooms`. If you install Orac again, it is a new house for the app, so push its name once.
+The app then opens the house that answers. To open another one, push the arrow beside the name of the open house, at the top left of the page `Rooms`. Then choose from the list of your houses. If you install Orac again, it is a new house for the app, so choose it there once.
 
-To remove a house from the list, hold its name, and push `Forget`. The app then keeps nothing of this house, eg no order of its rooms. A button of this house on the Lock Screen stays there empty until you remove it.
+To remove a house from this list, hold its name, and push `Forget`. The app then deletes all that it has kept of this house, eg the order of its rooms. A button of this house on the Lock Screen stays there empty until you remove it.
 
 ## Buttons outside the app
 
-On an iPhone and an iPad, you can put buttons of your house outside the app. A button can be for an activity, a lamp, all the lights of a room, or the `Off` of a room. Open the app at home once, so that it knows your house.
+On an iPhone and an iPad, you can put buttons of your house outside the app. A button can be for an activity, or for the `Off` of a room. It can also be for a lamp, a plug, or a group, eg all the lights of a room. Open the app at home once, so that it knows your house.
 
 - For the Lock Screen of an iPhone, hold the Lock Screen, push `Customise`, and choose the Lock Screen. At the bottom, push the minus on one of the two buttons, and then the plus.
 - For the Control Center, swipe down from the top right corner. Push the plus at the top, and then `Add a Control`.
@@ -35,7 +35,7 @@ In each place, type `Orac` to find the buttons. On the Lock Screen and in the Co
 
 You can push a button on the locked phone. If Orac has to ask first, eg before it turns a freezer off, the app opens with the question. If you are not at home, the button shows that the house does not answer.
 
-On the Lock Screen and in the Control Center, a button is yellow while its device is on. The phone asks Orac for this only after a push outside the app, after a command through Siri, and when you leave the app. So a button can show an old state, eg after somebody has used the switch on the wall. The yellow button of a device or a group never turns it on. Every other button does the same as in the app. So one push turns the lights off, even if the button does not show yet that they are on.
+On the Lock Screen and in the Control Center, a button is yellow while its device is on. The phone asks Orac for this only after a push outside the app, after a command through Siri, and when you leave the app. So a button can show an old state, eg after somebody has used the switch on the wall. If the button of a device or a group is yellow, a push can only turn it off. Every other button does the same as in the app. So if the lights are on and their button is not yellow yet, one push turns them off.
 
 ## Cameras
 
@@ -45,9 +45,9 @@ The picture closes when you go back, open another app, or lock the phone. A Mac 
 
 ## Siri
 
-On an iPhone and an iPad, you can ask Siri for what these buttons do. Open the app at home once, so that Siri knows the names in your house.
+On an iPhone and an iPad, you can ask Siri to do what the buttons outside the app do. Open the app at home once, so that Siri knows the names in your house.
 
-Apple's new Siri, called Siri AI, does not take these sentences yet. It [understands only the kinds of actions that Apple has listed](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview), and none of them turns on a lamp or a TV. Apple [plans to open it to all apps in 2027](https://developer.apple.com/news/?id=gdk2umrf). Until then, make [a shortcut of your own](#a-shortcut-of-your-own). The sentences have not been tested with the older Siri yet.
+Apple's new Siri, called Siri AI, does not take the sentences in this table yet. It [understands only the kinds of actions that Apple has listed](https://developer.apple.com/documentation/appintents/siri-ai-developer-preview), and none of them turns on a lamp or a TV. Apple [plans to open it to all apps in 2027](https://developer.apple.com/news/?id=gdk2umrf). Until then, make [a shortcut of your own](#a-shortcut-of-your-own). The sentences have not been tested with the older Siri yet.
 
 | Say, eg                           | What it does                                                          |
 | --------------------------------- | --------------------------------------------------------------------- |
@@ -58,13 +58,13 @@ Apple's new Siri, called Siri AI, does not take these sentences yet. It [underst
 
 - The sentences are only in English, and each one needs the word "Orac".
 - If several rooms have the same name for a device, Siri asks for the room. You can also say the room, eg "Turn off Kitchen Lights with Orac" or "Watch TV in Living Room with Orac".
-- Siri asks before it turns off a whole room, or a device with the line `ask` in its file, eg a freezer. It also asks before it turns off a plug whose file does not say what is in it.
+- Siri asks before it turns off a whole room, or a device with the line `ask: Off` in its file, eg a freezer. It also asks before it turns off a plug whose file does not say what is in it.
 - If you change a name in your files, open the app once. Then Siri knows the new name.
 - In a big home, Siri does not know each lamp, because an app can give it only a limited number of names. It knows the rooms and the groups first.
 - Siri controls Orac only at home.
 - Siri can do this on the locked phone too. If you do not want that, turn off `Allow Siri When Locked` in the settings of Siri.
 
-Siri belongs to Apple, and it is not a part of this app. The page `Siri` in the Settings of your phone says what goes to Apple: the sound of what you say, only its words, or neither. Your phone can also send names from your apps there, so that Siri understands you better. Apple [may take such names from apps](https://developer.apple.com/documentation/appintents/app-shortcuts) to train its models, without anything that says whose they are. It does not say if the names from your home are among them. If you do not want Siri to use them, open `Excluded Apps` on the same page, and add Orac. This list is there since iOS 27.2. No other part of the app needs Siri.
+Siri belongs to Apple, and it is not a part of this app. The page `Siri` in the Settings of your phone says what goes to Apple: the sound of what you say, only its words, or neither. Your phone can also send names from your apps there, so that Siri understands you better. Apple [may take such names from apps](https://developer.apple.com/documentation/appintents/app-shortcuts) to train its models, without anything that says whose they are. It does not say if the names from your home are among them. If you do not want Siri to use them, open `Excluded Apps` on the same page, and add Orac. This list needs iOS 27.2 or newer. The app works without Siri too.
 
 ### A shortcut of your own
 
@@ -92,25 +92,25 @@ Say "Hey Siri, ask the house." Siri asks "What do you want to ask?" Say eg "Turn
 - Name the room, because Orac does not know where you are. Without a room, it asks before it turns on something that more than one room has.
 - Siri asks first in the same cases as above. It also asks before Orac turns on a device that gets hot, removes or moves an alarm, or searches the web without your request.
 - Orac sets no timer this way. Ask Siri itself for one.
-- For ten minutes, you can say a sentence that belongs to the last one, eg "And the lamp too". Say "Hey Siri, ask the house" first, as each time.
-- An answer can take up to 25 seconds, eg after a search of the web. If Siri says "That took too long", a part of it can be done already.
-- This can work on the locked phone too. Then each person who asks your phone can hear your shopping list and your alarms. To stop this, turn off `Allow Siri When Locked` in the settings of Siri.
+- For ten minutes, you can say a sentence that belongs to the last one, eg "And the lamp too". Say "Hey Siri, ask the house" before each sentence.
+- An answer can take up to 25 seconds, eg after a search of the web. If Siri says "That took too long", a part of what you asked can be done already.
+- This can work on the locked phone too, as above. Then each person who asks your phone can hear your shopping list and your alarms.
 
-On a Mac, Apple has no sentences for an app. Make a shortcut there too, with the same four actions.
+On a Mac, Siri takes no sentences from an app. Make a shortcut there too, with `Start`, `Turn On`, `Turn Off`, or `Ask Orac`.
 
 ## On a Mac
 
-Push Orac's icon in the menu bar. A small panel shows the buttons of one room: its activities, its `Off`, its lights, and its plugs. For another room, push the name of the room. If Orac has to ask first, the window opens with the question.
+Push Orac's icon in the menu bar. A small panel shows the buttons of one room: its activities, its `Off`, its lights, and its plugs. For another room, push the name of the open room. If Orac has to ask first, the window opens with the question.
 
 The icon stays in the menu bar when you close the window. `Quit Orac` closes both. To open Orac each time that you start your Mac, hold its icon in the Dock, and push `Options`, and then `Open at Login`.
 
-On every page, Tab goes from one button to the next, and Enter pushes that button. On the page `Files`, all other keys belong to the text. On a page with a field or with ticks, eg `Trusted phones`, Escape goes back. On the other pages, the keyboard also does this:
+On every page, Tab goes from one button to the next, and Enter pushes that button. On the page `Files`, all other keys belong to the text. On the pages `Trusted phones` and `Which ones are lamps?`, only the row `Escape` of this table counts. On the other pages, the keyboard also does this:
 
-| Key        | What it does                                                                                                                  |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| The arrows | On a remote, they push its arrows. On a page with tiles, they move to the next tile. In the chat, up and down scroll it       |
-| Enter      | On a remote, it pushes `OK`. On a page with tiles, it pushes the tile with the ring. In the chat, it sends your words         |
-| Escape     | On a remote, it pushes `Back`. It says no to a question, and it ends the writing in a field. On the other pages, it goes back |
+| Key        | What it does                                                                                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The arrows | On a remote, they push its arrows. On a page with tiles, they move to the next tile. In the chat, up and down scroll it                                        |
+| Enter      | Without Tab before it, it pushes `OK` on a remote. On a page with tiles, it pushes the tile with the ring. In the chat, it sends your words                    |
+| Escape     | On a remote, it pushes `Back`. It says no to a question. In a field, it first ends the writing, and the next push goes back. On every other page, it goes back |
 
 ## Build it
 
@@ -123,7 +123,7 @@ xcodegen generate
 open Orac.xcodeproj
 ```
 
-In Xcode, choose `My Mac` or a simulator, and push Run. The app looks for an Orac at home. After three seconds without an answer, it also shows a field for an address. For the made-up house on the same Mac, type `localhost:4640`. Without a number, the app uses port 4650, the port of an installed Orac.
+In Xcode, choose `My Mac` or a simulator, and push Run. The app looks for an Orac at home. After three seconds without an answer, it also shows a field for an address. For the made-up house on the same Mac, type `localhost:4640`. Without a port in the address, the app uses 4650, the port of an installed Orac.
 
 `App` has the app, `Keys` has the buttons outside it, and `Shared` has what both need. Xcode finds new files in these folders by itself. If `project.yml` has changed, eg after a `git pull`, run `xcodegen generate` again.
 
@@ -133,7 +133,7 @@ In Xcode, choose `My Mac` or a simulator, and push Run. The app looks for an Ora
 xcodebuild -project Orac.xcodeproj -scheme Orac -destination 'platform=macOS' test
 ```
 
-The tests run on the Mac, with a made-up Orac inside the app. They open no window, do not use the microphone, and do not look on your network. Several classes run at the same time, each in its own process. So a test uses nothing that another one can change, eg a fixed port.
+The tests run on the Mac, with a made-up Orac inside the app. They open no window, do not use the microphone, and do not look on your network. Several classes run at the same time, each in its own process. So write no test that uses something that another test can change, eg a fixed port.
 
 `mix precommit` and GitHub do not run these tests. So run this before you send a change of the app, or of a file in the next table. Start it in the top folder of the repo:
 
@@ -172,17 +172,17 @@ It runs the same tests, and checks the code and the app as TestFlight would get 
 | `priv/static/images/icon.svg`                           | `App/AppIcon.icon`                                 |
 | `priv/static/fonts`                                     | Nothing to change. The build takes them from there |
 
-`messages.json` has each word that a page and the app can say to each other. Each side ignores a word that it does not know. So an old app works with a new Orac, and a new app works with an old one. Never give a word another meaning. Use a new word.
+`messages.json` has each message that a page and the app can send to each other. Each side ignores a message that it does not know. So an old app works with a new Orac, and a new app works with an old one. Never give a message another meaning. Use a new message.
 
 ## What the app never does
 
 - It opens only the pages of the house. Every other link opens in the browser.
-- It does not take another Orac for yours by mistake. In another network, another Orac can have the same address. So the app asks which house answers, right before it opens a page or sends something, eg a push. A computer that pretends to be your Orac can still deceive the app, because Orac has no https at home. What the pages of one house keep, eg the order of its rooms, goes to no other house.
-- It has no address of a house in it. It finds your house or asks for the address, and keeps the houses that you have opened.
-- It sends no sound anywhere. The device itself turns what it hears into text, with Apple's software. It gets each language from Apple once. In some kinds of English, eg British and Australian, it also learns how the name Orac sounds. It does this by itself, and nothing comes from outside for it. Siri is not a part of the app, as above.
+- It does not take another Orac for yours by mistake. In another network, another Orac can have the same address. So the app asks which house answers, right before it opens a page or sends something, eg a push. Orac has no https at home, so the app allows http. So a computer that pretends to be your Orac can still deceive the app. What the pages of one house keep, eg the order of its rooms, goes to no other house.
+- It comes with no address of a house. It keeps only the houses that you have opened.
+- It sends no sound anywhere. The device itself turns what it hears into text, with Apple's software. It gets each language from Apple once. In some kinds of English, eg British and Australian, it also learns how the name Orac sounds. Nothing comes from outside for this. Siri can send sound to Apple, as above.
 - It keeps no picture of a camera. It shows the picture only while its page is in front, and gives it to no TV and to no small window over another app.
-- It never listens by itself. It listens only right after you push something. It stops when you send, type, leave the chat, or leave the app. It also stops 15 seconds after your last word, and after one minute in any case.
+- It listens only right after you push something. It stops when you send, type, leave the chat, or leave the app. It also stops 15 seconds after your last word, and after one minute in any case.
 - It sends nothing to Anthropic, the company that makes Claude, before you have given your permission. To take it back, turn off `Send what I say to Claude`. On an iPhone and an iPad, this switch is in the Settings, under `Apps` and `Orac`. On a Mac, it is in the menu `Orac`.
-- To find your house and to show it, the app asks only two computers: the one with Home Assistant, and the one with your Orac. Only the picture of a camera can come directly from a service of its maker. Orac has no https at home, so the app allows http.
+- To find your house and to show it, the app asks only two computers: the one with Home Assistant, and the one with your Orac. There is one exception: the picture of a camera can come directly from a service of the maker of the camera.
 
 [Privacy](../../../PRIVACY.md) says all that leaves your home, and who gets it. It is also [on Orac's own site](https://builtwithorac.dev/privacy), and `Privacy` in the app opens it. On an iPhone and an iPad, this is at the end of the list of your houses. On a Mac, it is in the menu `Help`.

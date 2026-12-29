@@ -34,7 +34,7 @@ defmodule Mix.Tasks.Orac.Docs do
     text: "a word or a name",
     entities: "an entity ID, or several with commas",
     remote: "the entity ID of a hub",
-    pairs: "lines below it, eg `HDMI 1: TV Box`",
+    pairs: "lines below it, each with a colon",
     words: "one word, or several with commas",
     steps: "a list below it, eg `- tv: On`",
     time: "a number with `minutes` or `hours`",

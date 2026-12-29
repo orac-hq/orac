@@ -1,8 +1,8 @@
 # Orac with a Harmony Hub
 
-Orac can start the activities of your Harmony Hub, and its remote works through the hub. Nothing changes in your Harmony app. You can still use the Harmony remote, and Orac shows what it starts.
+Orac can start the activities of your Harmony Hub, and Orac's remote works through the hub. Nothing changes in your Harmony app. You can still use the Harmony remote, and Orac shows what you start with it.
 
-You write a few short files for this, because Orac does not write them yet. Four files of two to four lines give you a whole remote.
+You write four short files for this, because Orac does not write them yet.
 
 You need the hub in Home Assistant, with the integration `Logitech Harmony Hub`. The example on this page is a living room with a TV, a box with channels, and a receiver.
 
@@ -16,9 +16,9 @@ The hub has a name for each activity and each device. On a computer, sign in to 
 
 ## 2. Write a file for an activity
 
-Your files are in one folder, which this page calls `config`. [Where they are](files.md#where-they-are) says where to find this folder, and how to open it on your computer. Each area of Home Assistant has a folder there.
+Your files are in one folder, which this page calls `config`. [Where they are](files.md#where-they-are) says where to find this folder, and how to open it on your computer. Each area of Home Assistant has a folder in `config/home`.
 
-In the folder of the room, make the folder `activities`. Write this file into it, `config/home/living-room/activities/watch-tv.activity`:
+In the folder of the room, make the folder `activities`. In this new folder, write the file `config/home/living-room/activities/watch-tv.activity`:
 
 ```yaml
 hub: remote.living_room
@@ -31,7 +31,7 @@ A few seconds later, the living room has the tile `Watch TV` on the page `Rooms`
 
 ## 3. Write a file for each device
 
-Write these files into the folder of the room. The box is `config/home/living-room/tv-box.device`:
+Write these files into the folder of the room. The file of the box is `config/home/living-room/tv-box.device`:
 
 ```yaml
 type: tv-box
@@ -39,7 +39,7 @@ hub: remote.living_room
 hub name: TiVo DVR
 ```
 
-The receiver is `config/home/living-room/receiver.device`:
+The file of the receiver is `config/home/living-room/receiver.device`:
 
 ```yaml
 type: receiver
@@ -47,7 +47,7 @@ hub: remote.living_room
 hub name: Yamaha AV Receiver
 ```
 
-In the file of the TV, `sound` names the device that controls the volume. If you have no receiver, leave this line out. The TV is `config/home/living-room/tv.device`:
+The file of the TV also has the line `sound`. It names the device that controls the volume. If you have no receiver, leave this line out. The file is `config/home/living-room/tv.device`:
 
 ```yaml
 type: tv
@@ -56,7 +56,7 @@ hub name: Sony TV
 sound: receiver
 ```
 
-These are the words for `type`:
+In these files, `type` is one of these words:
 
 - `tv`: a TV
 - `tv-box`: a box with channels
@@ -103,11 +103,11 @@ inputs:
   Input: Source
 ```
 
-If the hub has only `PowerToggle` for your TV, write `without: On, Off`. Never write `Off: PowerToggle`. The hub turns the TV off, and then Orac sends its `Off` too, so the TV would come on again.
+If the hub has only `PowerToggle` for your TV, write `without: On, Off`. Never write `Off: PowerToggle`. At the end of an activity, the hub turns the TV off, and then Orac sends `Off` too. With `PowerToggle`, this second `Off` turns the TV on again.
 
 ## 6. Add the hub to a file that is there
 
-An Apple TV, a Roku, or a TV can be in Home Assistant itself, and behind the hub too. Orac has written a file for it already. Add the two lines of the hub to this file, eg to `config/home/living-room/apple-tv.device`:
+An Apple TV, a Roku, or a TV can be in Home Assistant itself, and on the hub too. Orac has written a file for it already. Add the two lines of the hub to this file, eg to `config/home/living-room/apple-tv.device`:
 
 ```yaml
 type: apple-tv
@@ -120,10 +120,10 @@ hub name: Apple TV
 
 ## If something is wrong
 
-- If the TV stays dark or stays on, push the same tile once more. Orac then sends `On` or `Off` to the TV again. If its file has `without: On, Off`, open the page of the TV, and push `Power` there.
+- If the TV stays off or stays on, push the same tile once more. Orac then sends `On` or `Off` to the TV again. If its file has `without: On, Off`, open the page of the TV, and push `Power` there.
 - If the TV stays on after you have used an Apple TV, write `before off: Home` into the file of that activity. The Apple TV then goes to its Home Screen before the hub turns the TV off.
 - If the tile has a red cross, the hub did not start the activity. Compare its `hub name` with `activity_list`.
 - If no button of a device works, compare its `hub name` with `devices_list`.
 - If the cog on the page `Rooms` has a red mark, Orac cannot read a line. The page `Files` says which line, and why. You can correct it there.
 
-[The made-up house](../README.md#try-the-made-up-house) has a hub in its living room. [Its files](../priv/made-up-house/home/living-room) are a good example.
+[The made-up house](../README.md#try-the-made-up-house) has a hub in its living room. For examples, see [its files](../priv/made-up-house/home/living-room).

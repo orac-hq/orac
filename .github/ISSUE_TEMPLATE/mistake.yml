@@ -11,7 +11,7 @@ body:
     id: steps
     attributes:
       label: What did you do?
-      description: If you can, give the steps in the made-up house. Everybody can repeat these.
+      description: If you can, give the steps in [the made-up house](https://github.com/orac-hq/orac#try-the-made-up-house). Everybody can repeat these.
     validations:
       required: true
   - type: textarea
@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Version of Orac
-      description: In Home Assistant, look at the page of the app. With Docker, run `docker compose exec orac /opt/orac/bin/orac version`. From the source, write the commit.
+      description: In Orac, push `Rooms`, then the cog, and then `Info`. If there is no `Info`, look at the page of the app in Home Assistant, or run `docker compose exec orac /opt/orac/bin/orac version`. From the source, write the commit.
     validations:
       required: true
   - type: dropdown

@@ -4,7 +4,7 @@
 
 1. Push `Install`, and then `Start`.
 2. Open Orac in the sidebar, as an administrator of Home Assistant. The person who set up Home Assistant is one.
-3. If Orac says "20 devices are not set up yet.", push `Set them up`. Orac then asks where a device is, if it has no area, and what your plugs and switches control.
+3. If Orac says eg "20 devices are not set up yet.", push `Set them up`. Orac then asks where each device without an area is, and what your plugs and switches control.
 4. If a plug or a switch opens a door, a gate, or a garage, choose `It opens a door or a gate`. **Do not push its tile before that.** Some plugs work before you answer, so one push could open the gate.
 
 Everybody with a login in Home Assistant can use Orac in the sidebar. [Orac's page on GitHub](https://github.com/orac-hq/orac) lists the devices that work.
@@ -13,7 +13,7 @@ Everybody with a login in Home Assistant can use Orac in the sidebar. [Orac's pa
 
 Your areas in Home Assistant are the rooms in Orac. To open another room, push the name of the open room at the top left.
 
-A player, eg an Apple TV or a Roku, has an activity such as `Watch Apple TV`. One push on it also turns on the TV of the room. A TV can have its own activity, eg `Watch Samsung TV`. In a room with a player, it has one only if Home Assistant can turn the TV on. The part `Help` at the end says which TVs need an automation for that.
+A player, eg an Apple TV or a Roku, has an activity such as `Watch Apple TV`. One push on it also turns on the TV of the room. A TV can have its own activity, eg `Watch Samsung TV`. In a room with a player, the TV has one only if Home Assistant can turn it on. The part `Help` at the end says which TVs need an automation for that.
 
 Devices with no area are at the end of the page `Rooms`, under `Not set up yet`. Only an administrator sees this, in the sidebar.
 
@@ -23,7 +23,7 @@ Devices with no area are at the end of the page `Rooms`, under `Not set up yet`.
 
 To skip a device, push the arrow beside the question. If you chose the wrong room, change the area of the device in Home Assistant.
 
-If many devices have no area, this is faster in Home Assistant, on a computer. Open `Settings`, `Devices & services`, and `Devices`. Push the button with the small list, `Enter selection mode`, choose the devices, and push `Move to area`.
+If many devices have no area, this is faster in Home Assistant, on a computer. Open `Settings`, `Devices & services`, and `Devices`. Push `Enter selection mode`, the button with the small list. Choose the devices, and push `Move to area`.
 
 ## Your plugs and switches
 
@@ -73,7 +73,7 @@ Orac has a page with no login for the phones and tablets at home. It is closed u
 3. The address is below that switch, eg `http://homeassistant.local:4650`. Open it on the phone. If the phone does not find it, use the number of Home Assistant, eg `http://192.168.77.5:4650`. You find the number under `Settings`, `System`, and `Network`.
 4. Add an icon to the phone. On an iPhone or an iPad, push `Share` in Safari, then `View More`, and then `Add to Home Screen`. In Chrome on Android, open the menu, choose `Install and create shortcut`, and then `Create shortcut`.
 
-Everybody on your home network can use this page, including guests. They can also read and change the shopping list and the alarms, and use Claude at your cost. They cannot change your files. **Never open this port to the internet.** To close the page, turn the switch off again.
+Everybody on your home network can use this page, including guests. They can also read and change the shopping list and the alarms, and use Claude at your cost. They cannot change your files. **Never open the port of this page to the internet.** To close the page, turn the switch off again.
 
 The page needs iOS or iPadOS 16.4, Chrome 111, Firefox 128, or a later version.
 
@@ -99,7 +99,7 @@ Orac uses Claude, the AI from Anthropic, to answer questions and to do what you 
 Orac can also help with these:
 
 - Weather: Orac uses the forecast of your Home Assistant. If there is none, open `Settings` and `Devices & services`, push `Add integration`, and choose a weather service, eg `Meteorologisk institutt (Met.no)`.
-- News, opening hours, and other facts: Orac searches the web, and shows the pages that it used. It does not know your town, so it asks when it needs it.
+- News, opening hours, and other facts: Orac searches the web, and shows the pages that it used. It does not know your town. When it needs the town, it asks.
 - The shopping list of Home Assistant: write eg `put milk and 6 eggs on the shopping list`. If you have no list yet, open `Settings` and `Devices & services`, push `Add integration`, and choose `Shopping list`.
 
 Claude and web pages can be wrong. For health, law, and money, ask an expert.
@@ -127,7 +127,7 @@ Everybody who can open Orac or speak to it can use Claude, including children. O
 
 You can also speak to Orac through a voice assistant in Home Assistant. You use Home Assistant's app on a phone, or a voice device, eg the Home Assistant Voice Preview Edition. You need your key for Claude for this too. Orac speaks English. So far, only Home Assistant's app on an iPhone has been tested.
 
-If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. Together, they use up to 1.5 GB of memory. To see how much of yours is in use, open `Settings`, `System`, and `Hardware`.
+If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Home Assistant's page](https://www.home-assistant.io/voice_control/voice_remote_local_assistant/) says. Together, they use up to 1.5 GB of memory. To see how much memory is in use, open `Settings`, `System`, and `Hardware`.
 
 1. In Home Assistant, open `Settings` and `Devices & services`. On the card `Orac`, push `Add`, and then `Submit`. If the card is not there, restart Home Assistant once: open `Settings`, push the three dots at the top right, and then `Restart Home Assistant`.
 2. Open `Settings` and `Voice assistants`, and then your assistant. Under `Conversation agent`, choose `Orac`.
@@ -142,17 +142,17 @@ If you have no voice assistant yet, make one with `Whisper` and `Piper`, as [Hom
 When you type on a TV with Orac, Home Assistant keeps the text, even if it is a password. The text stays there for 10 days, or for the time that you have set with [`purge_keep_days`](https://www.home-assistant.io/integrations/recorder/). An administrator can read it under `Settings`, `Tools`, and `Action history`, and a backup can contain it. Four lines in the settings of Home Assistant stop that:
 
 1. Open the page `Files`, as above. The lines are at its end. Push `Copy`.
-2. Put them at the end of the file `configuration.yaml` of Home Assistant, as [its own page](https://www.home-assistant.io/docs/configuration/) says. If that file has `recorder:` already, add only the lines that are missing.
+2. Put them at the end of the file `configuration.yaml` of Home Assistant, as [Home Assistant's page](https://www.home-assistant.io/docs/configuration/) says. If that file has `recorder:` already, add only the lines that are missing.
 3. Restart Home Assistant. The lines work only from then on.
 4. Push `Done` on the page `Files`, because Orac cannot see the lines. The remote then stops showing the sentence "Home Assistant keeps this text, also a password."
 
 Home Assistant then records no actions at all, so `Action history` gets nothing new. The page `Activity` still says that a lamp came on, but not which action did it.
 
-Home Assistant deletes older texts after the 10 days, or after the time that you have set. To delete them at once, first restart Home Assistant with the four lines. Then open `Settings`, `Tools`, and `Actions`, and choose `Purge Recorder database`. Turn on `Apply filter` and `Repack`, and push `Perform action`. An old backup can still contain them.
+The four lines do not delete older texts. To delete these at once, first restart Home Assistant with the lines. Then open `Settings`, `Tools`, and `Actions`, and choose `Purge Recorder database`. Turn on `Apply filter` and `Repack`, and push `Perform action`. An old backup can still contain the texts.
 
 ## Updates and backups
 
-Home Assistant says when there is a new version. Turn on `Create backup before updating` first. To go back to the old version, open `Settings`, `System`, and `Backups`, and push `Show all backups`. Choose the backup of Orac, and push `Restore`.
+Home Assistant says when there is a new version. Before you update, turn on `Create backup before updating`. To go back to the old version, open `Settings`, `System`, and `Backups`, and push `Show all backups`. Choose the backup of Orac, and push `Restore`.
 
 Your alarms and your trusted phones are then those of the backup. Ask Orac "What alarms are set?", and look at the list of trusted phones. A phone that you had removed can be there again.
 
@@ -171,9 +171,9 @@ If Orac does not start, `Log` on the page of this app says why.
 
 If Orac says that a device is not answering, eg "Roku is not answering.", Home Assistant does not reach it. Most devices are back after a few seconds. If not, check the power and the network of the device. Then open `Settings`, `Devices & services`, and its integration in Home Assistant, and choose `Reload` in the menu with the three dots.
 
-If Orac does not turn a TV on, turn it on by hand for now. The rest of its remote works. Home Assistant can turn on a Samsung or an LG TV only with an automation, and a Philips TV can need one too. The automation starts with `Device is requested to turn on`, and it wakes the TV, eg with `Send magic packet`. Home Assistant has the steps for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#automation-turning-on-the-tv-with-wake-on-lan), [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant), and [Philips](https://www.home-assistant.io/integrations/philips_js/#turn-on-device). Another TV may need a setting on the TV itself. Home Assistant's page on that TV has this step.
+If a TV stays off, or Orac says eg "Home Assistant cannot turn on Samsung TV.", turn it on by hand for now. The rest of its remote works. Home Assistant can turn on a Samsung or an LG TV only with an automation, and a Philips TV can need one too. The automation starts with `Device is requested to turn on`, and it wakes the TV, eg with `Send magic packet`. Home Assistant has the steps for [Samsung](https://www.home-assistant.io/integrations/samsungtv/#automation-turning-on-the-tv-with-wake-on-lan), [LG](https://www.home-assistant.io/integrations/webostv/#turning-on-the-tv-from-home-assistant), and [Philips](https://www.home-assistant.io/integrations/philips_js/#turn-on-device). Another TV may need a setting on the TV itself. Home Assistant's page on that TV has this step.
 
-If a button of your TV or your player does nothing, look up its type in [this table](https://github.com/orac-hq/orac/blob/main/docs/files.md#the-types). Some types have not been tested yet. Please report which buttons work, on [GitHub](https://github.com/orac-hq/orac/issues/new?template=keys.yml).
+If a button of your TV or your player does nothing, look up its type in [this table](https://github.com/orac-hq/orac/blob/main/docs/files.md#the-types). It says which types have not been tested yet. Please report which buttons work, on [GitHub](https://github.com/orac-hq/orac/issues/new?template=keys.yml).
 
 To report another problem:
 
@@ -181,11 +181,10 @@ To report another problem:
 2. Turn on `Detailed log`, and push `Save`. If Home Assistant asks to restart Orac, push `Restart`.
 3. Do again what did not work. Then open `Log` on the page of this app, and copy the lines.
 4. Turn `Detailed log` off again in the same way, because it records each push in your home.
-5. Open an issue on [GitHub](https://github.com/orac-hq/orac/issues/new?template=mistake.yml), and add the lines.
+5. Take out of the lines what you want to keep to yourself, because everybody can read an issue. The lines contain the names of your rooms and devices, and each button that you pushed, eg the numbers of a PIN for the TV. They also contain the name of your weather forecast, which can be your street or your town. They never contain your key for Claude, the text that you typed, or what you said.
+6. Open an issue on [GitHub](https://github.com/orac-hq/orac/issues/new?template=mistake.yml), and add the lines.
 
-Everybody can read an issue, so take out what you want to keep to yourself. The lines contain the names of your rooms and devices, and each button that you pushed, eg the numbers of a PIN for the TV. They also contain the name of your weather forecast, which can be your street or your town. They never contain your key for Claude, or what you typed or said.
-
-If you have chosen `Orac` under `Speech-to-text`, and it ends your commands too early or too late, use `Measure spoken commands` in place of `Detailed log`. The text below it explains how it works.
+If you have chosen `Orac` under `Speech-to-text`, and it ends your commands too early or too late, use `Measure spoken commands` in place of `Detailed log`.
 
 Report a security problem in private, as [SECURITY.md](https://github.com/orac-hq/orac/blob/main/SECURITY.md#report-a-problem-in-private) says.
 

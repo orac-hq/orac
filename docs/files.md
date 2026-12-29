@@ -1,8 +1,8 @@
 # The files of a house
 
-Orac reads your house from small text files, one for each device and one for each activity. It writes the files of your devices itself. Change a file if you want something else, eg another name.
+Orac reads your house from small text files: one for each device, and one for each activity that you make yourself. It writes the files of most devices itself. Change a file if you want something else, eg another name.
 
-This page has every line that a file can have. To learn how to change a file, start with [Your first device](first-device.md).
+To learn how to change a file, start with [Your first device](first-device.md).
 
 You can change the files on [Orac's page `Files`](#the-page-files), or with a text editor. After a change with an editor, Orac reads the file about 2 seconds later.
 
@@ -15,8 +15,8 @@ To change a file, push the tile of the device, change the text, and push `Save`.
 - Mistakes are at the top of the page. Push one, and its file opens at that line. The cog has a red mark until each mistake is corrected.
 - `Fix it` writes the right line into the text, if Orac knows it. Then push `Save`.
 - A darker tile is a device that no other page shows. Open it, push `Show it`, and then `Save`. If there is no `Show it`, its room can be hidden, a line can be wrong, or Orac cannot control the device yet, eg a blind.
-- `Delete` deletes the file. If the device has an area in Home Assistant, Orac then makes a new file.
-- `Where is Reading Lamp?` is at the end of the page if the lamp is in one room in its file, and in another room in Home Assistant. Push the right room.
+- `Delete` deletes the file. If Orac [writes this file itself](#what-orac-writes-itself), it makes a new one while the device has an area. To hide a device, write `show: no` into its file.
+- The file of a lamp can be in the folder of one room, while Home Assistant has the lamp in another room. The end of the page then asks `Where is Reading Lamp?` Push the right room.
 
 To make a new file:
 
@@ -29,7 +29,7 @@ To make a new file:
 
 For a group or an activity with several rooms, push the name of the house in place of the room, eg `Home`. The new file has a text that works. Change it, give it a name, and push `Save`.
 
-A button is there only if there is something for it, eg `New activity` in a room with a TV or a player. The panel for every light has its own tile, below `Types` at the end of the page. Make any other new file in the folder, eg a type of your own.
+Orac shows a button only where you can use it, eg `New activity` in a room with a TV or a player. The panel for every light has its own tile, below `Types` at the end of the page. Make any other new file in [the folder](#where-they-are), eg a type of your own.
 
 ## Where they are
 
@@ -40,7 +40,7 @@ For your own house, the log names the folder at each start. This page calls the 
 - On a Mac, Finder hides a part of the path. Push `Command`, `Shift`, and `G` in Finder, and paste the path from the log.
 - To use another folder, start Orac with `ORAC_CONFIG=<folder>`.
 
-The made-up house has its files in [`priv/made-up-house`](../priv/made-up-house). They are a good example.
+For examples, see [the files of the made-up house](../priv/made-up-house).
 
 ## The folders
 
@@ -65,9 +65,9 @@ config/                       the files that Orac reads
     types/                    your own types, and their panels
 ```
 
-Most devices need only a `.device` file. A file in the wrong folder does not count, and a message says where it goes. No room can have the name `activities` or `anywhere`, and no house can have the name `meta`.
+Most devices need only a `.device` file. Orac ignores a file in the wrong folder, and a message says where it goes. No room can have the name `activities` or `anywhere`, and no house can have the name `meta`.
 
-A file can name another one by its path, eg `living-room/lamp`. You can leave out the folders `activities` and `anywhere`. Capitals and spaces make no difference.
+A file can name another one by its path, eg `living-room/lamp`. In this path, you can leave out the folders `activities` and `anywhere`. Capitals and spaces make no difference.
 
 ## What Orac writes itself
 
@@ -80,8 +80,8 @@ entity: light.living_room_lamp
 
 - Its folder has the name of the area, eg `living-room`.
 - Its name is the one in Home Assistant, without the room. `Living Room Lamp` gets the file `lamp.device`, and a second one gets `lamp-2.device`.
-- Its type comes from Home Assistant, eg `apple-tv`. For a plug or a switch, Orac asks an administrator, and writes [the answer](#a-plug-or-a-switch) into the file.
-- If you answer `Hide it`, the file is in the folder `anywhere`, with the line `show: no`. If you delete this file, Orac asks about the device again.
+- Its type comes from Home Assistant, eg `apple-tv`. For a plug or a switch, [an administrator says what it is](#a-plug-or-a-switch).
+- If you answer `Hide it` when Orac asks where a device is, its file is in the folder `anywhere`, with the line `show: no`. If you delete this file, Orac asks about the device again.
 
 Orac writes no file for these, but you can write one:
 
@@ -95,14 +95,13 @@ Orac writes no file for these, but you can write one:
 
 A scene, a script, and a device that is hidden or disabled in Home Assistant get no file either.
 
-Orac follows later changes in Home Assistant:
+Orac follows later changes:
 
 - It changes and deletes only files that it wrote, and that nobody has changed since.
 - If you give a device another area, its file moves to the new room, even if you have changed the file. A file that you have moved to another room yourself stays there.
 - If you give an area another name, its folder stays. Orac writes the new name into the file of the room, eg `area: Studio`.
 - If you remove, hide, or disable a device in Home Assistant, or remove its area, Orac deletes the file.
-- If you name a device in a file of your own in the same room, Orac deletes the file that it wrote. This happens eg with one file for all bulbs of a chandelier.
-- If you delete a file, Orac writes it again while the device has an area. To hide the device, write `show: no` into its file.
+- If a file of your own in the same room has the entity of a device, Orac deletes its own file for this device. This happens eg with one file for all bulbs of a chandelier.
 - If a device is only away for some time, its file stays.
 
 Orac writes nothing in the first 10 seconds after your last change in the folder, and nothing while it cannot read one of your files.
@@ -121,30 +120,30 @@ This format is YAML. Only a panel (`.orac`) has another format.
 
 <!-- from the code: lines of a device -->
 
-| Line        | What you write                       | What it says                                                                                                                                |
-| ----------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`      | a word or a name                     | The kind of device, eg `light` for a lamp in a smart plug.                                                                                  |
-| `entity`    | an entity ID, or several with commas | The device in Home Assistant. For a chandelier with five bulbs, write all five, with commas.                                                |
-| `hub`       | the entity ID of a hub               | The hub that controls the device. With an `entity` too, the hub gets On, Off, and Power, and each other button only if the first way fails. |
-| `hub name`  | a word or a name                     | The name of the device in the hub.                                                                                                          |
-| `name`      | a word or a name                     | Another name than the one in Home Assistant.                                                                                                |
-| `rename`    | lines below it, eg `HDMI 1: TV Box`  | Your own name for a button or an input. The old name still works in the files.                                                              |
-| `without`   | one word, or several with commas     | Buttons, inputs, or blocks to leave out, eg `HDMI 4` or `Volume`.                                                                           |
-| `keys`      | lines below it, eg `HDMI 1: TV Box`  | Buttons to add: first the word on the page, then the command that the device knows. With a `hub`, it is a command of the hub.               |
-| `inputs`    | lines below it, eg `HDMI 1: TV Box`  | Inputs to add, in the same way.                                                                                                             |
-| `sound`     | a word or a name                     | The device that plays its sound. The volume buttons control that device, and they ask first if its file says so.                            |
-| `input`     | a word or a name                     | For a player: the input of the TV that it is connected to.                                                                                  |
-| `ask`       | one word, or several with commas     | The buttons that ask first, on the page, in the chat, and by voice, eg `Off` for a freezer. With `no`, a plug goes off without a question.  |
-| `all`       | a word or a name                     | For a group: every device of this type.                                                                                                     |
-| `devices`   | one word, or several with commas     | For a group: the names of its devices.                                                                                                      |
-| `off after` | a number with `minutes` or `hours`   | The device goes off after this time, eg `2 hours` or `90 minutes`.                                                                          |
-| `show`      | `yes` or `no`                        | With `no`, the device is only on the page `Files`, and Claude does not see it.                                                              |
-| `seen by`   | a word or a name                     | For a TV that is hard to wake: the speaker that shows if the TV is on.                                                                      |
-| `wakes by`  | a word or a name                     | The button that wakes the device, if On does not. For a TV with `seen by`, Orac tries it last.                                              |
+| Line        | What you write                       | What it says                                                                                                                                                                   |
+| ----------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `type`      | a word or a name                     | The kind of device, eg `light` for a lamp in a smart plug.                                                                                                                     |
+| `entity`    | an entity ID, or several with commas | The device in Home Assistant. For a chandelier with five bulbs, write all five, with commas.                                                                                   |
+| `hub`       | the entity ID of a hub               | The hub that controls the device. With an `entity` too, On, Off, and Power go through the hub. Each other button goes to the entity, or through the hub if that does not work. |
+| `hub name`  | a word or a name                     | The name of the device in the hub.                                                                                                                                             |
+| `name`      | a word or a name                     | Another name than the one in Home Assistant.                                                                                                                                   |
+| `rename`    | lines below it, each with a colon    | Your own name for a button or an input, eg `HDMI 1: TV Box`. The old name still works in the files.                                                                            |
+| `without`   | one word, or several with commas     | Buttons, inputs, or blocks to leave out, eg `HDMI 4` or `Volume`.                                                                                                              |
+| `keys`      | lines below it, each with a colon    | Buttons to add, eg `Prime Video: Amazon`. The word on the page comes first, and then the command that the device knows. With a `hub`, it is a command of the hub.              |
+| `inputs`    | lines below it, each with a colon    | Inputs to add, in the same way, eg `Record Player: Aux`.                                                                                                                       |
+| `sound`     | a word or a name                     | The device that plays its sound. The volume buttons control that device, and they ask first if its file says so.                                                               |
+| `input`     | a word or a name                     | For a player: the input of the TV that it is connected to.                                                                                                                     |
+| `ask`       | one word, or several with commas     | The buttons that ask first, on the page, in the chat, and by voice, eg `Off` for a freezer. With `no`, a plug goes off without a question.                                     |
+| `all`       | a word or a name                     | For a group: every device of this type.                                                                                                                                        |
+| `devices`   | one word, or several with commas     | For a group: the names of its devices.                                                                                                                                         |
+| `off after` | a number with `minutes` or `hours`   | The device goes off after this time, eg `2 hours` or `90 minutes`.                                                                                                             |
+| `show`      | `yes` or `no`                        | With `no`, the device is only on the page `Files`, and Claude does not see it.                                                                                                 |
+| `seen by`   | a word or a name                     | For a TV that is hard to wake: the speaker that shows if the TV is on.                                                                                                         |
+| `wakes by`  | a word or a name                     | The button that wakes the device, if On does not. For a TV with `seen by`, Orac tries it last.                                                                                 |
 
 <!-- end -->
 
-A device needs `type` and `entity`, or `type`, `hub`, and `hub name`. A group needs `all` or `devices`. In a file, the buttons of a device are under `keys:`.
+A device needs `type` and `entity`, or `type`, `hub`, and `hub name`. A group needs `all` or `devices`.
 
 `config/home/tv-room/samsung-tv.device`:
 
@@ -180,21 +179,21 @@ Orac does not know what a plug or a switch controls. So it asks an administrator
 
 You can also write these lines yourself. Orac then does not ask. For all plugs of one make, you can write [a type](#all-plugs-of-one-make).
 
-Before the answer, the file has no `type`. A switch then does nothing, because it can open a door or a gate, and its tile says `What is it?`. If Home Assistant calls the device an outlet, it works at once, and Orac asks before it turns it off, because it can be a freezer. To see what Home Assistant calls it, open its settings there, and look at `Show as`.
+Before the answer, the file has no `type`. A switch then does nothing, because it can open a door or a gate, and its tile says `What is it?`. If Home Assistant calls the device an outlet, it works at once. It can be a freezer, so Orac asks before it turns the device off. To see what Home Assistant calls it, open its settings there, and look at `Show as`.
 
 ### A thing that must stay on
 
 With `ask: Off`, Orac asks before it turns the device off, eg `Turn off Freezer?` The page shows a card, and a voice assistant asks aloud. The device stays on until somebody says yes. With no answer, the card closes after one minute. To see the card, push `Freezer` on the page `Devices` of the kitchen in the made-up house.
 
 - A push on a group leaves such a device on.
-- The `Off` of a room asks if it would turn off such a device. An activity asks if one of its steps would. Orac does not know the steps in a hub, so it does not ask for these.
+- If the `Off` of a room or a step of an activity would turn off such a device, Orac asks first. It does not ask for the steps in a hub, because it does not know them.
 - `ask` can also name other buttons, eg `ask: On` for a kettle, or `ask: On, Off` for both. With `ask: On`, a light also asks before `Brighter` and each colour, if they turn it on.
 
 Orac asks some questions without this line:
 
 - Before it turns off a plug that has no `type` yet.
 - In the chat, before it turns off a TV, a player, or a speaker. This includes a button of your own, if its command has the word `power`, `off`, `standby`, `sleep`, or `suspend` in it.
-- By voice, before it turns off a device with `type: switch` that you have not named, eg after "Turn everything off".
+- By voice, before it turns off a device with `type: switch` if you did not say its name, eg after "Turn everything off".
 
 If a device needs no question, eg a fan, write `ask: no` into its file.
 
@@ -209,9 +208,9 @@ With `off after: 90 minutes`, Orac turns the device off after this time, whoever
 
 Read the manual of the heater first, because it can forbid a timer or a smart plug.
 
-Somebody has to be there when a message or a voice turns on such a device, because Claude can be wrong. With `ask: On`, Orac asks each time first, eg `Turn on Fan Heater?` A group then does not turn the device on, but it turns it off.
+Somebody has to be there when you turn on such a device in the chat or by voice. Claude can be wrong. With `ask: On`, Orac asks each time first, eg `Turn on Fan Heater?` A group then does not turn the device on, but it turns it off.
 
-In the file of a group, `off after` counts for each device in it, except for one that asks before it goes off. If a device has two times, the shorter one counts. If somebody turns the device off and on again while Orac does not hear it, the device goes off too early.
+In the file of a group, `off after` is for each device in it, except for one that asks before it goes off. If a device has two times, Orac uses the shorter one. If somebody turns the device off and on again, and Orac misses it, the device goes off too early.
 
 ### Several things with one push
 
@@ -239,11 +238,11 @@ type: group
 devices: living-room/ceiling, kitchen/worktop
 ```
 
-Its tile is at the top of the page `Rooms`. If your house has the file `home.orac`, the tile can be missing there. Then push `Show it` on the page of the group, and then `Save`.
+Its tile is at the top of the page `Rooms`. If it is missing there, push `Show it` on the page of the group, and then `Save`.
 
 ### A camera
 
-The file of a camera has its entity ID, which begins with `camera.` in Home Assistant. `New camera` on the page `Files` writes the file for you. To find the entity ID yourself, sign in to Home Assistant as an administrator, open `Settings`, `Tools`, and `States`, and write `camera.` into `Filter entities`.
+The file of a camera has its entity ID, which begins with `camera.` in Home Assistant. `New camera` on the page `Files` writes the file for you. To find the entity ID yourself, sign in to Home Assistant as an administrator. Open `Settings`, `Tools`, and `States`, and write `camera.` into `Filter entities`.
 
 `config/home/porch/front-door.device`:
 
@@ -254,28 +253,28 @@ entity: camera.front_door
 
 Only Orac's app shows the picture, and only on [a phone that the house trusts](cameras.md#trust-your-phone). In a browser, the tile says `Only in the iPhone app`. Claude, Siri, and a voice device do not know that the camera is there.
 
-A camera can have several entities in Home Assistant, eg one for a sharp picture and one for a small one. Write a file for only one of them. `New camera` lists the others behind a `#`. To see another one, write it into the line `entity`. An entity that is disabled in Home Assistant is not in this list.
+A camera can have several entities in Home Assistant, eg one for a sharp picture and one for a small one. Write a file for only one of them. `New camera` writes the others into the file too, with a `#` in front. To see another one, write it into the line `entity`. An entity that is disabled in Home Assistant is not in this list.
 
-Orac does not write this file by itself. If you delete it, the camera is not in Orac any more.
+If you delete this file, the camera is not in Orac any more.
 
 ## An activity: `.activity`
 
 <!-- from the code: lines of an activity -->
 
-| Line         | What you write                 | What it says                                                                                                                                                                   |
-| ------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`       | a word or a name               | Its name on the page.                                                                                                                                                          |
-| `hub`        | the entity ID of a hub         | The hub that knows the steps of this activity.                                                                                                                                 |
-| `hub name`   | a word or a name               | The name of the activity in the hub.                                                                                                                                           |
-| `remote`     | a word or a name               | The device that the remote controls.                                                                                                                                           |
-| `input`      | a word or a name               | With a hub: the input of the TV for this activity. It counts before the `input` of the player. Orac sends it to a TV that missed the hub, if the file of the TV has `seen by`. |
-| `start`      | a list below it, eg `- tv: On` | The steps that start it, in order. Each step is a device and one of its buttons. A light, a plug, and a group have `On` and `Off`, and a room has `Off`.                       |
-| `stop`       | a list below it, eg `- tv: On` | The steps that end it, in the same way. A room cannot be one of them.                                                                                                          |
-| `before off` | a word or a name               | The button that Orac pushes some seconds before the hub turns this activity off.                                                                                               |
+| Line         | What you write                 | What it says                                                                                                                                                                                             |
+| ------------ | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | a word or a name               | Its name on the page.                                                                                                                                                                                    |
+| `hub`        | the entity ID of a hub         | The hub that knows the steps of this activity.                                                                                                                                                           |
+| `hub name`   | a word or a name               | The name of the activity in the hub.                                                                                                                                                                     |
+| `remote`     | a word or a name               | The device that the remote controls.                                                                                                                                                                     |
+| `input`      | a word or a name               | With a hub: the input of the TV for this activity. Orac uses it in place of the `input` of the player. If the file of the TV has `seen by`, Orac sends it when the TV has missed the command of the hub. |
+| `start`      | a list below it, eg `- tv: On` | The steps that start it, in order. Each step is the name of a device file and one of its buttons. A light, a plug, and a group have `On` and `Off`, and a room has `Off`.                                |
+| `stop`       | a list below it, eg `- tv: On` | The steps that end it, in the same way. A room cannot be one of them.                                                                                                                                    |
+| `before off` | a word or a name               | The button that Orac pushes some seconds before the hub turns this activity off.                                                                                                                         |
 
 <!-- end -->
 
-With a hub, the hub knows the steps. Write `start` and `stop` only for a device that the hub does not reach, eg [a lamp](#lamps-plugs-and-rooms-in-an-activity). In a room with a hub, the hub also does the `Off` of the room. So an activity without a hub has no `stop` there.
+With a hub, write `start` and `stop` only for a device that the hub does not reach, eg [a lamp](#lamps-plugs-and-rooms-in-an-activity). In a room with a hub, the hub also does the `Off` of the room. So an activity without a hub has no `stop` there.
 
 `config/home/tv-room/activities/watch-apple-tv.activity`:
 
@@ -287,7 +286,7 @@ remote: apple-tv
 before off: Home
 ```
 
-Without a hub, the steps are in the file. A step is the name of a device file, and one of its buttons. `New activity` on the page `Files` starts with the steps for the TV and the first player of the room. No step can change the volume of a speaker.
+Without a hub, the steps are in the file. `New activity` on the page `Files` starts with the steps for the TV and the first player of the room. No step can change the volume of a speaker.
 
 `config/home/kitchen/activities/watch-apple-tv.activity`:
 
@@ -302,7 +301,7 @@ stop:
   - apple-tv: Off
 ```
 
-Without `name` and `hub name`, an activity has the name of its file, eg `Film Night` for `film-night.activity`. Its volume buttons follow the line `sound` of the TV.
+Without `name` and `hub name`, an activity has the name of its file, eg `Film Night` for `film-night.activity`. Its volume buttons control the device in the line `sound` of the TV.
 
 Orac makes these activities itself, and they need no file:
 
@@ -312,7 +311,7 @@ Orac makes these activities itself, and they need no file:
 
 A file with the same name replaces such an activity, eg `watch-apple-tv.activity` for the player in `apple-tv.device`.
 
-For live TV with one push, push `New activity`, give it the name `Watch TV`, and write this. `samsung-tv` is the name of the file of the TV. An LG TV has the button `TV` too.
+To make an activity for live TV, push `New activity`, give it the name `Watch TV`, and write this. `samsung-tv` is the name of the file of the TV. An LG TV has the button `TV` too.
 
 ```yaml
 remote: samsung-tv
@@ -377,9 +376,9 @@ start:
   - outside-lights: Off
 ```
 
-Its tile is at the top of the page `Rooms`. If your house has the file `home.orac`, the tile can be missing there. Then push `Show it` on the page of the activity, and then `Save`.
+Its tile is at the top of the page `Rooms`. If it is missing there, push `Show it` on the page of the activity, and then `Save`.
 
-One push does all steps at once. Orac asks first only if one of the steps asks, eg the `Off` of a freezer. In the chat and by voice, Orac asks before each activity that turns a whole room off.
+One push does all steps. If one of them has to ask, eg the `Off` of a freezer, Orac asks first. In the chat and by voice, Orac asks before each activity that turns a whole room off.
 
 If a device does not answer, the other steps go on. But if a step turns on a TV or a player that does not answer, Orac does none of the steps. The tile has a tick while everything is as the steps say.
 
@@ -395,7 +394,7 @@ If a device does not answer, the other steps go on. But if a step turns on a TV 
 
 <!-- end -->
 
-You need no file to hide a room on one phone or tablet only. Push the cog on the page `Rooms` there, and turn the room off. To move a room, drag it by its three lines. Claude still sees each room.
+You need no file to hide a room on one phone or tablet only. Push the cog on the page `Rooms` there, and turn off the switch of the room. To move a room, drag it by its three lines. Claude still sees each room.
 
 ## A house: `.location`
 
@@ -492,7 +491,7 @@ A type says what a kind of device can do. These come with Orac. Each name opens 
 
 <!-- end -->
 
-The last column has the integrations of Home Assistant whose devices get this type. If a type of your own has the same integration after `fits`, new devices get your type. A HomePod and a Google display get the type `speaker`. A file that is there keeps its type. If a new version of Orac brings a type for your TV, write that type into its file.
+The last column has the integrations of Home Assistant whose devices get this type. If a type of your own has the same integration after `fits`, new devices get your type. A HomePod and a Google display get the type `speaker`. An existing file keeps its type. If a new version of Orac brings a type for your TV, write that type into its file.
 
 `(not tested yet)` means that these buttons have not been tested with a real device. Their names come from Home Assistant and from the makers. If you have such a device, push each button once, and [report which ones work](https://github.com/orac-hq/orac/issues/new?template=keys.yml). [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-type-for-your-tv-or-your-player) says how to correct a button.
 
@@ -502,11 +501,11 @@ For Home Assistant, a box or a stick with Android TV is a TV too. Orac knows the
 
 ### The buttons `HDMI 1` to `HDMI 4`
 
-Through `Android TV Remote`, most TVs ignore these buttons, eg from Sony, TCL, and Philips. Push each button once. If nothing happens, write `without: HDMI 1, HDMI 2, HDMI 3, HDMI 4` into the file of the TV. Then remove the line `input` from the file of your player. Many players switch the TV to their own input when they wake. This works if HDMI-CEC is on in the TV and in the player. A Sony TV takes these buttons through its own integration, `Sony Bravia TV`.
+Most TVs, eg from Sony, TCL, and Philips, ignore these buttons when they come through `Android TV Remote`. Push each button once. If nothing happens, write `without: HDMI 1, HDMI 2, HDMI 3, HDMI 4` into the file of the TV. Then remove the line `input` from the file of your player. Many players switch the TV to their own input when they wake. This works if HDMI-CEC is on in the TV and in the player. A Sony TV takes these buttons through its own integration, `Sony Bravia TV`.
 
 ### Samsung and LG TVs
 
-Home Assistant can turn on these TVs only with an automation. [The help of the app](../packaging/app/DOCS.md#help) has the steps.
+Home Assistant can turn on these TVs only with an automation. Without one, Orac says eg "Home Assistant cannot turn on Samsung TV." [The help of the app](../packaging/app/DOCS.md#help) has the steps.
 
 An LG TV takes an input only by the name that the TV itself shows. That can be `HDMI 1`, or the name of the box in that socket. If your TV shows another name than `HDMI 1`, write it into the file of the TV:
 
@@ -519,40 +518,40 @@ After the TV has been on once, a message says if a name is wrong, and which name
 
 ### A device that is in Home Assistant twice
 
-A TV or a speaker can be there twice, eg through `Sonos` and `Music Assistant`. Orac writes one file, for the one that can do more. If the room still has the device twice, write `show: no` into the file of the one that can do less. If a device is missing because Orac takes it for another one, give it a new name in Home Assistant. If that does not help, write a file for it yourself.
+A TV or a speaker can be there twice, eg through `Sonos` and `Music Assistant`. Orac writes one file, for the one that can do more. If the room still has the device twice, write `show: no` into the file of the one that can do less. If a device is missing because Orac thinks that it is another one, give it a new name in Home Assistant. If that does not help, write a file for it yourself.
 
 ### More buttons for a device
 
-A device on a hub has every button of its type, except `HDMI` and `Play or pause`. A device in Home Assistant has only the buttons in the file of its type, and usually On, Off, and the volume. So a `tv` has no arrows and no inputs. To add them, write the commands of its integration under `keys` and `inputs`, as in the file of `samsung-tv`.
+A device on a hub has every button of its type, except `HDMI` and `Play or pause`. A device in Home Assistant has only the buttons in the file of its type, and usually On, Off, and the volume. So a TV in Home Assistant with `type: tv` has no arrows and no inputs. To add them, write the commands of its integration under `keys` and `inputs`, as in the file of `samsung-tv`.
 
-A device with no remote in Home Assistant, eg a Chromecast or a Sonos, also has Play, Pause, Stop, and Skip. It needs no line for this. A button is dim while the device does not take it, eg Pause while nothing plays. If you add your own `keys`, write Play, Pause, Stop, Skip back, and Skip forward there too, because Orac then takes them only from your file. A Chromecast has no Mute yet.
+A device with no remote in Home Assistant, eg a Chromecast or a Sonos, also has Play, Pause, Stop, and Skip. It needs no line for this. A button is dim while the device does not take it, eg Pause while nothing plays. If you add your own `keys`, Orac takes Play, Pause, Stop, Skip back, and Skip forward only from your file. So write them there too. A Chromecast has no Mute yet.
 
 ## A type of your own: a `.device` file in `meta/types/`
 
-A type names nothing of a house, so people can share it. If your type has the name of a type of Orac, Orac uses yours.
+A type has no line that is only for one house, eg `entity`. So people can share it. If your type has the name of a type of Orac, Orac uses yours.
 
 <!-- from the code: lines of a type -->
 
-| Line            | What you write                      | What it says                                                                                                                               |
-| --------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `type`          | a word or a name                    | The type that this one builds on.                                                                                                          |
-| `rename`        | lines below it, eg `HDMI 1: TV Box` | Your own name for a button or an input. The old name still works in the files.                                                             |
-| `without`       | one word, or several with commas    | Buttons, inputs, or blocks to leave out, eg `HDMI 4` or `Volume`.                                                                          |
-| `keys`          | lines below it, eg `HDMI 1: TV Box` | Buttons to add: first the word on the page, then the command that the device knows. With a `hub`, it is a command of the hub.              |
-| `inputs`        | lines below it, eg `HDMI 1: TV Box` | Inputs to add, in the same way.                                                                                                            |
-| `ask`           | one word, or several with commas    | The buttons that ask first, on the page, in the chat, and by voice, eg `Off` for a freezer. With `no`, a plug goes off without a question. |
-| `off after`     | a number with `minutes` or `hours`  | The device goes off after this time, eg `2 hours` or `90 minutes`.                                                                         |
-| `wakes by`      | a word or a name                    | The button that wakes the device, if On does not. For a TV with `seen by`, Orac tries it last.                                             |
-| `fits`          | one word, or several with commas    | New devices of these integrations of Home Assistant get this type.                                                                         |
-| `can`           | one word, or several with commas    | What such a device can do. With `type` too, it adds to what that type can do.                                                              |
-| `connect first` | `yes` or `no`                       | With `yes`, Home Assistant connects to the device before the first command. The device takes none before that.                             |
-| `more wakes`    | a number from 0 to 9                | How many more times a push wakes the device if it stays asleep, eg `3`.                                                                    |
-| `keys at once`  | `yes` or `no`                       | With `yes`, a button does not wait until the device has finished with the one before it.                                                   |
-| `hold`          | a number with `seconds`             | How long a hub holds each button, eg `0.2 seconds`.                                                                                        |
+| Line            | What you write                     | What it says                                                                                                                                                      |
+| --------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`          | a word or a name                   | The type that this one builds on.                                                                                                                                 |
+| `rename`        | lines below it, each with a colon  | Your own name for a button or an input, eg `HDMI 1: TV Box`. The old name still works in the files.                                                               |
+| `without`       | one word, or several with commas   | Buttons, inputs, or blocks to leave out, eg `HDMI 4` or `Volume`.                                                                                                 |
+| `keys`          | lines below it, each with a colon  | Buttons to add, eg `Prime Video: Amazon`. The word on the page comes first, and then the command that the device knows. With a `hub`, it is a command of the hub. |
+| `inputs`        | lines below it, each with a colon  | Inputs to add, in the same way, eg `Record Player: Aux`.                                                                                                          |
+| `ask`           | one word, or several with commas   | The buttons that ask first, on the page, in the chat, and by voice, eg `Off` for a freezer. With `no`, a plug goes off without a question.                        |
+| `off after`     | a number with `minutes` or `hours` | The device goes off after this time, eg `2 hours` or `90 minutes`.                                                                                                |
+| `wakes by`      | a word or a name                   | The button that wakes the device, if On does not. For a TV with `seen by`, Orac tries it last.                                                                    |
+| `fits`          | one word, or several with commas   | New devices of these integrations of Home Assistant get this type.                                                                                                |
+| `can`           | one word, or several with commas   | What such a device can do. With `type` too, it adds to what that type can do.                                                                                     |
+| `connect first` | `yes` or `no`                      | With `yes`, Home Assistant connects to the device before the first command. The device takes none before that.                                                    |
+| `more wakes`    | a number from 0 to 9               | How many more times Orac tries to wake the device if it stays asleep, eg `3`.                                                                                     |
+| `keys at once`  | `yes` or `no`                      | With `yes`, a button does not wait until the device has finished with the one before it.                                                                          |
+| `hold`          | a number with `seconds`            | How long a hub holds each button, eg `0.2 seconds`.                                                                                                               |
 
 <!-- end -->
 
-A type has `type` if it builds on another one. It has `can` if it builds on none, or if it can do more than that one. These words can stand after `can`:
+A type needs `type`, `can`, or both. These words can stand after `can`:
 
 <!-- from the code: words after can -->
 
@@ -575,7 +574,7 @@ A type has `type` if it builds on another one. It has `can` if it builds on none
 
 <!-- end -->
 
-Use these words for the buttons of your type. Each button then has its usual place on the page, and an activity can use it. A button with another word works too, and it comes after them. `picture` is for a camera, which has no buttons. Orac does not control blinds, fans, or heating yet, so `position`, `speed`, and `temperature` do nothing.
+Use these words for the buttons of your type. Each button then has its usual place on the page, and an activity can use it. A button with another word works too, and it comes after them. `picture` is for a camera, which has no buttons. Orac does not control blinds, heating, or the speed of a fan yet, so `position`, `temperature`, and `speed` do nothing.
 
 ### All plugs of one make
 
@@ -586,11 +585,11 @@ type: light
 fits: tplink
 ```
 
-Each new plug from TP-Link then gets `type: lamp-plug`, and it is a lamp in Orac. The files that are there stay as they are. The word for `fits` is the last part of the address of the integration's page, eg `home-assistant.io/integrations/tplink`.
+Each new plug from TP-Link then gets `type: lamp-plug`, and it is a lamp in Orac. Existing files stay as they are. The word for `fits` is the last part of the address of the integration's page, eg `home-assistant.io/integrations/tplink`.
 
 ## When a line is wrong
 
-On the page `Files`, a wrong line is red, and a message says what is wrong. The log has the same messages, with the file and the line. These are two examples:
+On the page `Files`, a wrong line is red, and a message says what is wrong. The log has the same messages, with the file and the line, eg:
 
 ```text
 kitchen/roku.device, line 1: put a space after the colon, like this: type: roku
@@ -599,8 +598,8 @@ kitchen/samsung-tv.device, line 2: Home Assistant has no media_player.kitchn_tv.
 
 Orac leaves out a wrong line, and the rest of the file works. But the whole file does nothing if one of these lines is wrong:
 
-- In a device: `type`, `entity`, `hub`, `hub name`, `ask`, or `off after`. A group needs `devices` or `all`.
+- In a device: `type`, `entity`, `hub`, `hub name`, `ask`, or `off after`.
 - In an activity: `hub` or `hub name`. It also needs one of `hub`, `start`, and `remote`.
-- In a type: `type`, `can`, `ask`, or `off after`. No line can name something of a house, eg `entity`.
+- In a type: `type`, `can`, `ask`, or `off after`. A line that is only for one house is wrong there too.
 
-A device also waits if Home Assistant does not have its entity. It comes into its room as soon as Home Assistant has it.
+If Home Assistant does not have the entity of a device, the device is not in its room. It is there as soon as Home Assistant has the entity.

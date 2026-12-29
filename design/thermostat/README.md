@@ -8,7 +8,7 @@ They show the made-up house. Orac has no thermostat yet.
 | `2-off-eco-and-no-answer.png`           | The same page in Off, in Eco, and while the thermostat does not answer                             |
 | `3-on-a-computer-and-on-a-handheld.png` | The same page on a computer and on a handheld with buttons                                         |
 
-The pictures do not show all rules. These are the others:
+The pictures do not show all of these rules:
 
 - Between plus and minus, large letters show the temperature that is set. The temperature of the room is below it. This part is not a key.
 - Yellow means that the heating is on now. A screen reader says it in words.

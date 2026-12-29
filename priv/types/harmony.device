@@ -1,5 +1,6 @@
 # A Harmony Hub. A device on the hub takes these commands, if its own type has the button. If the hub has another
-# command for a button, or none, write that into the file of the device.
+# command for a button, write it below `keys` in the file of the device. If it has none, write the button after
+# `without`.
 #
 # A hub can miss a very short push. So it holds each button a little longer than its slowest answer over the Wi-Fi.
 fits: harmony

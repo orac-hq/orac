@@ -1,4 +1,4 @@
-# A device that gets hot, in a smart plug. The Off after this time can fail, so never leave the device alone.
-# docs/files.md says when it fails.
+# A device that gets hot, in a smart plug. Orac turns it off after some time, but this can fail. So never leave the
+# device alone. docs/files.md says when it fails.
 type: switch
 off after: 2 hours

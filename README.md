@@ -22,18 +22,19 @@ You can also tell Orac what you want, or ask it a question. For this, it uses [C
 
 ## Supported devices
 
-| Device                                                                                                                            | Buttons                                                        | Tested          |
-| --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------- |
-| Apple TV HD and 4K, Roku, and devices on a Harmony Hub                                                                            | Full remote                                                    | Yes             |
-| Older Apple TV, Android TV, Google TV, Fire TV, Xbox, and TVs from LG, Panasonic, Philips, Samsung, and Sony, or with Roku inside | Full remote                                                    | Not yet         |
-| Other TVs, players, and receivers, eg Chromecast and Denon                                                                        | On, Off, volume, Play, Pause, and Skip, if the device has them | Not yet         |
-| Speakers, eg Sonos                                                                                                                | Volume, Mute, Play, Pause, and Skip, if the speaker has them   | Volume and Mute |
-| Plugs and switches, eg for a lamp                                                                                                 | On and Off                                                     | Yes             |
-| Lights                                                                                                                            | On, Off, brightness, and colour, if the light has them         | Not yet         |
+| Device                                                                                                            | Buttons                                                        | Tested          |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------- |
+| Apple TV HD and 4K, Roku, and devices on a Harmony Hub                                                            | Full remote                                                    | Yes             |
+| Android TV, Google TV, Fire TV, Xbox, and TVs from LG, Panasonic, Philips, Samsung, and Sony, or with Roku inside | Full remote                                                    | Not yet         |
+| Older Apple TV                                                                                                    | Full remote, but no On, Off, or volume                         | Not yet         |
+| Other TVs, players, and receivers, eg Chromecast and Denon                                                        | On, Off, volume, Play, Pause, and Skip, if the device has them | Not yet         |
+| Speakers, eg Sonos                                                                                                | Volume, Mute, Play, Pause, and Skip, if the speaker has them   | Volume and Mute |
+| Plugs and switches, eg for a lamp                                                                                 | On and Off                                                     | Yes             |
+| Lights                                                                                                            | On, Off, brightness, and colour, if the light has them         | Not yet         |
 
 If your device is not tested yet, please [report which buttons work](https://github.com/orac-hq/orac/issues/new?template=keys.yml). For devices on a Harmony Hub, you write [a few short files](docs/harmony-hub.md).
 
-Only the app for iPhone and iPad shows the picture of a camera. Orac does not control heating, blinds, fans, or a PlayStation. Automations stay in Home Assistant.
+Only the app for iPhone and iPad shows the picture of a camera. Orac does not control heating, blinds, fans, or a PlayStation. For automations, use Home Assistant.
 
 ## Try the made-up house
 
@@ -52,7 +53,7 @@ On Home Assistant OS:
 1. [Add Orac to your Home Assistant](https://my.home-assistant.io/redirect/supervisor_app/?app=6b29da19_orac&repository_url=https%3A%2F%2Fgithub.com%2Forac-hq%2Forac). If the page asks for an address, type the one that you use for Home Assistant, eg `http://homeassistant.local`.
 2. Push `Add`, then `Install`, and then `Start`.
 3. Open Orac in the sidebar, as an administrator of Home Assistant. Your areas are the rooms in Orac.
-4. Orac asks where a device is, if it has no area, and what your plugs and switches control. If one of them opens a door, a gate, or a garage, choose `It opens a door or a gate`. **Do not push its tile before that.**
+4. Orac asks where each device without an area is, and what your plugs and switches control. If one of them opens a door, a gate, or a garage, choose `It opens a door or a gate`. **Do not push its tile before that.**
 5. For phones and tablets, push `Rooms`, then the cog, and turn on `Let phones and tablets in`. The address is below that switch.
 
 [The help](packaging/app/DOCS.md) explains each step, and [how to remove Orac](packaging/app/DOCS.md#take-orac-away).
@@ -65,7 +66,7 @@ Orac has no login for phones and tablets at home. Everybody on your home network
 
 ## Claude
 
-With [your own key from Anthropic](packaging/app/DOCS.md#claude), you can write to Orac, eg `turn the TV off` or `put milk on the shopping list`. Orac also answers questions, and searches the web when necessary. With [a voice assistant in Home Assistant](packaging/app/DOCS.md#voice), you can [speak to Orac](docs/voice.md) and set timers. Alarms need a voice device. Timers and alarms have not been tested with a real voice device yet.
+With [your own key from Anthropic](packaging/app/DOCS.md#claude), you can write to Orac, eg `turn the TV off` or `put milk on the shopping list`. Orac also answers questions, and searches the web when necessary. With [a voice assistant in Home Assistant](packaging/app/DOCS.md#voice), you can [speak to Orac](docs/voice.md) and set timers. Alarms need a voice device. Voice devices, timers, and alarms have not been tested in a real home yet.
 
 You pay Anthropic for each message. In tests, a written message cost 0.3 to 5 US cents, or 6 to 18 cents with a web search. A spoken one cost less. Orac stops using Claude at US$2 in one day, and you can change this limit.
 
@@ -83,4 +84,4 @@ Each device has a small text file, where you can change its name and its buttons
 
 Orac is free, under the [MIT licence](LICENSE).
 
-It is an independent project. It is not made or approved by Home Assistant, Anthropic, the makers of your devices, or the makers of the TV series Blake's 7. The name comes from the computer in that series.
+Orac is not made or approved by Home Assistant, Anthropic, the makers of your devices, or the makers of the TV series Blake's 7. The name comes from the computer in that series.

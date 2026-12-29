@@ -1,16 +1,16 @@
 # Speak to Orac
 
-You speak to Orac through a voice assistant in Home Assistant. [The help of the app](../packaging/app/DOCS.md#voice) says how to connect it. With Docker, [the first steps are different](docker.md#voice).
+You speak to Orac through a voice assistant in Home Assistant. [The help of the app](../packaging/app/DOCS.md#voice) says how to connect it. With Docker, [the first step is different](docker.md#voice).
 
-- Only Home Assistant's app on an iPhone has been tested. Android and voice devices have not been tested yet.
+- So far, only Home Assistant's app on an iPhone has been tested.
 - Orac speaks English, and only an English `yes` counts. You can speak to it in another language, but this has not been tested.
-- What you say goes to Anthropic as text, and [costs a little](../packaging/app/DOCS.md#what-it-costs). The sound of your voice never goes there.
+- What you say goes to Anthropic as text, and [costs a little](../packaging/app/DOCS.md#what-it-costs).
 
 ## On an iPhone
 
-1. Open Home Assistant's app, push the three dots at the top right, and then `Assist`. It listens at once. The first time, allow it to use the microphone.
+1. Open Home Assistant's app, push the three dots at the top right, and then `Assist`. The first time, allow it to use the microphone.
 2. Look at the circle at the bottom left. It has the first letter of your assistant. If it has another letter, push it, and choose your assistant.
-3. Push the microphone at the bottom right, and speak at once. Name the room too, eg "Turn on the lights in the kitchen", because Orac does not know where a phone is. If you see `No text recognized`, push the microphone again.
+3. Push the microphone at the bottom right, and speak at once. Name the room too, eg "Turn on the lights in the kitchen", because Orac does not know where a phone is. If you see `No text recognized`, push the microphone again. The next time, `Assist` listens as soon as you open it.
 
 When Orac asks a question, the app listens by itself, and you only answer.
 
@@ -18,13 +18,13 @@ When Orac asks a question, the app listens by itself, and you only answer.
 
 Give the device an area in Home Assistant. "Turn the lights off" then means the lights of that room. The device starts to listen when it hears its wake word, eg "Okay Nabu".
 
-While you speak and while it answers, Orac mutes the TV or the speaker in that room. "Turn it up." and "Mute the TV." still work then. Orac does not mute a TV or a player that cannot report its mute, eg a Roku, or a speaker that comes only from Music Assistant.
+While you speak and while it answers, Orac mutes the TV or the speaker in that room. "Turn it up." and "Mute the TV." still work then. Orac does not mute a TV or a player that cannot report its mute, eg a Roku. It also does not mute a speaker that comes only from Music Assistant.
 
-If a film wakes the device by mistake, the TV is silent for some seconds (17 in tests). If the device hangs, this takes up to three minutes.
+If a film wakes the device by mistake, the TV is silent for some seconds. If the device does not react any more, this takes up to three minutes.
 
 If the voice device speaks through a speaker in the room, eg over a cable, write `without: Mute` into [the file of the speaker](files.md#a-device-device). Otherwise, you do not hear the answers.
 
-If you say the wake word again before Orac has answered, Orac forgets what you said first. If that was for an alarm, a timer, the shopping list, or the Off of something that gets hot, the next answer says what Orac has not done. Some devices do not listen after the second wake word. Say it once more, and then your new sentence.
+If you say the wake word again before Orac has answered, Orac forgets what you said first. If that was for an alarm, a timer, or the shopping list, the next answer says what Orac has not done. It also says this if you wanted to turn off something that gets hot. Some devices do not listen after the second wake word. Say it once more, and then your new sentence.
 
 If Home Assistant answers in place of Orac, eg "Sorry, I couldn't understand that", the device uses another assistant. Open `Settings`, `Devices & services`, `Devices`, and then the voice device. Choose yours under `Assistant`.
 
@@ -48,8 +48,8 @@ If Orac does not know the answer to a question, it asks "Would you like me to se
 
 Orac asks aloud before these go off:
 
-- a device that must stay on, eg a freezer, or a plug with no answer yet
-- a device with the answer `Something else`, if you have not named it, eg after "Turn everything off"
+- a device that must stay on, eg a freezer, or a plug if you have not said yet what it controls
+- a device with the answer `Something else`, if you did not say its name, eg in "Turn everything off"
 - a whole room, if you are in another one, or if you use Home Assistant's app on a phone
 - a whole room through an activity, eg `Good Night`, even if it is your own room
 
@@ -57,7 +57,7 @@ Say `yes`, and it goes off. With any other answer, or with none, it stays on.
 
 If Orac does not know your room, it also asks before it turns on something that more than one room has. It asks too if your words can mean two things. In "Wake me at seven and turn on the heater.", the heater can be for now or for seven.
 
-After Orac has read out your shopping list, the title of a film, or the name of a timer, it asks before it turns something on or changes an alarm. It does not ask if you clearly say what you want, eg "Snooze." An answer from the web can contain an offer, eg "Shall I turn on the heater?" A `yes` to that does nothing. [SECURITY.md](../SECURITY.md#hidden-instructions-for-claude) explains why.
+Orac asks more often after it has read out your shopping list, the title of a film, or the name of a timer. It then asks before it turns something on or changes an alarm. It does not ask if you clearly say what you want, eg "Snooze." An answer from the web can contain an offer, eg "Shall I turn on the heater?" A `yes` to that does nothing. [SECURITY.md](../SECURITY.md#hidden-instructions-for-claude) explains why.
 
 ## Timers
 
@@ -90,14 +90,14 @@ If you change the time zone in Home Assistant, restart Orac. With Docker, first 
 
 ## Get your answer sooner
 
-You can leave this out. In tests with made-up voices, the answer on a phone came half a second sooner in a quiet room, and some seconds sooner beside a TV. This has not been tested with a real voice yet.
+You can leave this out. So far, this has been tested only with made-up voices. The answer on a phone came half a second sooner in a quiet room, and some seconds sooner beside a TV.
 
 1. In Home Assistant, open `Settings` and `Voice assistants`, and then your assistant.
 2. Choose `Orac` under `Speech-to-text`, and push `Update`.
 
 Orac then hears when you have finished. It gives the sound to the `Speech-to-text` that this assistant had before. A silence of about one second ends your sentence. After half a sentence, or after a list of things, Orac waits longer. The setting `Finished speaking detection` of a voice device has no effect then.
 
-- If Orac often cuts you off, choose the old `Speech-to-text` again.
+- If Orac often ends your command too early, choose the old `Speech-to-text` again.
 - If `Orac` is not in the list, or hears nothing, `Log` on the page of the app says why. With Docker, run `docker compose logs orac`.
 - If you want this for two assistants in the same language, first give both the same `Speech-to-text`, and then `Orac`.
 
@@ -112,4 +112,4 @@ Home Assistant keeps some of this too:
 - The words of each command are in the log of Whisper, sometimes for months. No setting of Whisper stops this. An administrator can read them under `Settings`, `Apps`, `Whisper`, and `Log`.
 - The sound of each answer stays in Home Assistant. Each night, Orac lets it delete what was not played for 90 days. You can change this number under `Configuration` on the page of the app. To delete all the sound at once, open `Settings`, `Tools`, and `Actions`, choose `Clear TTS cache`, and push `Perform action`.
 
-A backup contains neither the words nor the sound. [With Docker](docker.md#voice), the log of Whisper and the number of days are in other places.
+A backup contains neither the words nor the sound. With Docker, [the log of Whisper](docker.md#voice) and [the number of days](docker.md#settings) are in other places.

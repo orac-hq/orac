@@ -6,7 +6,7 @@ Orac has large keys, few words, and one colour that says what is on.
 
 ## Where each thing is
 
-The app itself is the design system, and this folder only shows it. A test compares each colour below with the one in the app.
+The design system is in the code of the app, and this folder only shows it. A test compares each colour below with the one in the app.
 
 | What                                              | Where                                                              |
 | ------------------------------------------------- | ------------------------------------------------------------------ |
@@ -21,8 +21,8 @@ The app itself is the design system, and this folder only shows it. A test compa
 
 ## The rules
 
-1. One push is enough. A tile that goes on and off has a switch. A tile that opens a page has an arrow. A tile that shows the picture of a camera has a small camera.
-2. Yellow means on. The only other yellow key is the one that a page waits for, eg `Save`.
+1. One push is enough, and the sign on a tile says what it does. A switch turns something on or off. An arrow opens a page. A small camera shows the picture of a camera.
+2. Yellow means on. Only these other keys are yellow: the one that a page waits for, eg `Save`, and a key for the colour yellow.
 3. The colour of a key says what it is: a room, an activity, a device, or a way to another page. White shows where the person is now.
 4. A colour is never the only sign. A tick, a switch, a cross, or the place of the key says the same.
 5. A page explains nothing. It has names, values, actions, errors, and the states that a person has to act on.
@@ -30,7 +30,7 @@ The app itself is the design system, and this folder only shows it. A test compa
 7. A device that does not answer keeps its place. It is dim, and its switch does nothing, but a person can still read its name.
 8. All screens have the same pages. Nearly every size is in rem, and one rem grows with the screen. So the whole page grows with it.
 9. A long name gets smaller letters, and then a third line. Only a name that is still too long ends in dots.
-10. A push shows at once. The key lights up under the finger before the house has answered.
+10. A key lights up under the finger at once, before the house has answered.
 
 ## The colours
 
@@ -45,11 +45,11 @@ The app itself is the design system, and this folder only shows it. A test compa
 
 ### On, off, and wrong
 
-| Colour   | Value     | What it says                   |
-| -------- | --------- | ------------------------------ |
-| `yellow` | `#f2c230` | It is on                       |
-| `edge`   | `#47595f` | A switch that is off, and a no |
-| `red`    | `#d8362f` | It did not work                |
+| Colour   | Value     | What it says                                   |
+| -------- | --------- | ---------------------------------------------- |
+| `yellow` | `#f2c230` | It is on                                       |
+| `edge`   | `#47595f` | A switch that is off, and the key that says no |
+| `red`    | `#d8362f` | It did not work                                |
 
 ### The ground and the words
 

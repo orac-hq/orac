@@ -8,7 +8,7 @@ Only [Orac's app for the iPhone and the iPad](../native/apple/Orac/README.md) sh
 2. Open Orac as an administrator of Home Assistant. With Home Assistant OS, open it in the sidebar. Push `Rooms`, then the cog at the top right, and then `Files`.
 3. Push `New camera` below the name of the room, and then `Save`. You can change the name of the camera before you save.
 
-If the camera has a lamp, a speaker, or a plug of its own, Orac puts it into the room by itself. Everybody at home can use it.
+If the camera has a lamp, a speaker, or a plug of its own, Orac puts these into the room by itself. Everybody at home can use them.
 
 ## Trust your phone
 
@@ -29,7 +29,7 @@ If a phone is lost or has a new owner, push `Remove` beside its name, and then `
 
 In the app, open `Devices` in the room of the camera, and push the camera. The phone asks for Face ID, Touch ID, or your passcode. Then the picture comes.
 
-Orac records nothing, and there is no sound. The picture ends when you go back, when you open another app, and when the phone locks.
+Orac records nothing, and there is no sound. The picture ends when you go back or open another app, and when the phone locks.
 
 If no picture comes, the app says why:
 

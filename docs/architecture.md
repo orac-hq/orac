@@ -59,15 +59,15 @@ Most parts have one module that the others call. Its text says what you can ask 
 1. A person pushes a tile. The page calls `Orac.House.push/2`. It does not know what the push does.
 2. `Orac.House.Server` asks `Orac.House.State` what has to happen. That module only calculates it, and sends nothing. So a test can try each case without a process or a device.
 3. Orac compares each action with the list in `Orac.HomeAssistant.Allowed`. Only an action on this list goes to Home Assistant.
-4. The tile shows that it is changing until the house answers.
-5. Then each open page gets the same rooms. So all screens in the house show the same.
+4. The tile shows that it is changing until Home Assistant answers.
+5. Then each open page gets the same rooms.
 
-A button on the Lock Screen, Siri, and Claude all use `Orac.House` too. None of them has another way.
+A button on the Lock Screen, Siri, and Claude use `Orac.House` too, and have no other way.
 
 ## What happens after a sentence
 
-1. The words come from the page of the chat, from Siri through the app, or from Home Assistant, if a person speaks to a voice assistant there.
-2. `Orac.Chat.Server` sends them to Claude, with the names in the house and what is on. Most words that Claude reads are in `Orac.Chat.Prompt`.
+1. The words come from the page of the chat, from Siri through the app, or from a voice assistant in Home Assistant.
+2. `Orac.Chat.Server` sends them to Claude, with the names in the house and what is on. Most instructions for Claude are in `Orac.Chat.Prompt`.
 3. Claude answers with text and with calls, eg to push a tile. `Orac.Chat.Call` compares each call with the rooms. A call that names nothing real goes back to Claude.
 4. `Orac.Chat.Call.asks?/2` says if the person has to say yes first, eg before a room goes off.
 5. Then the push goes to `Orac.House`. Alarms, timers, and the shopping list have their own modules.
@@ -77,17 +77,17 @@ A button on the Lock Screen, Siri, and Claude all use `Orac.House` too. None of 
 
 ### Home Assistant says what is on
 
-Orac follows Home Assistant. If two programs both keep the state, they can disagree, and then a tile says "on" for a lamp that is off. Some devices do not report all that they do, eg a TV on a Harmony Hub. Only for these, `Orac.House.State` calculates the state. Its text has each rule with its reason.
+If two programs both keep the state, they can disagree, and then a tile says "on" for a lamp that is off. Some devices do not report all that they do, eg a TV on a Harmony Hub. Only for these, `Orac.House.State` calculates the state. Its text has each rule with its reason.
 
 ### One list says what Orac can do in a house
 
-Nobody signs in to push a tile, and Claude pushes the same tiles. So `Orac.HomeAssistant.Allowed` has no lock, door, garage, gate, valve, or burglar alarm. It has no scene and no script either, because one of them can do all of that. Only a few questions go past this list, and none of them can change something in the house. No file of a house can add to the list. If your change needs one more action there, open an issue first.
+Nobody signs in to push a tile, and Claude pushes the same tiles. So `Orac.HomeAssistant.Allowed` has no lock, door, garage, gate, valve, or burglar alarm. It has no scene and no script either, because a scene or a script can control all of these. A few questions to Home Assistant are not on this list, and none of them can change something in the house. No file of a house can add to the list. If your change needs one more action there, open an issue first.
 
 ### Orac decides, and Claude only asks
 
 Claude sends nothing to Home Assistant. If something needs a yes, Orac waits for it, whatever Claude says.
 
-Claude can also read the words of a stranger, eg on a web page, and these can contain a hidden instruction. After that, Orac asks more often before it does something. `Orac.Chat.Order` finds out what the person has ordered in their own words. A search of the web goes to a Claude that has no buttons (`Orac.Chat.Search`).
+Claude can also read the words of a stranger, eg on a web page, and these can contain a hidden instruction. After that, Orac asks the person more often before it does something. `Orac.Chat.Order` finds out what the person has ordered in their own words. A search of the web is a request of its own, and gives Claude no buttons (`Orac.Chat.Search`).
 
 ### Claude gets text, and no sound
 
@@ -95,21 +95,21 @@ Home Assistant makes text from what a person says. In the app, the device does t
 
 ### A house is a folder of small text files
 
-A person can read them, change one, and copy all of them. The pages, the voice, and Claude all use what is in them. A mistake costs one line, or one device at most. In the file of a type, it can cost each device of that type. The rest of the house works.
+A person can read and change each file, and copy the whole folder. The pages, the voice, and Claude all use what is in them. Orac leaves out a wrong line, or its device. A wrong line in the file of a type can stop each device of that type. The rest of the house works.
 
 By itself, Orac changes only a file that it has written, and that nobody has changed since. It also moves a file to another room if its device gets another area in Home Assistant.
 
 ### An alarm is on the disk before anybody hears "Alarm set"
 
-A person relies on it. If Orac is not sure, the alarm rings.
+If Orac is not sure whether an alarm has to ring, the alarm rings.
 
 ### At home, nobody signs in
 
-At home, `OracWeb.AtHome` keeps out each web site from outside. In the sidebar, `OracWeb.FromHomeAssistant` lets in only what comes through Home Assistant. Only an administrator of Home Assistant can change the files, say what a new device is, and trust a phone. Only a trusted phone gets the picture of a camera.
+At home, `OracWeb.AtHome` refuses what another web site sends. In the sidebar, `OracWeb.FromHomeAssistant` lets in only what comes through Home Assistant. Only an administrator of Home Assistant can change the files, say what a new device is, and trust a phone. Only a trusted phone gets the picture of a camera.
 
 ### The log has no secret, and no words of a person
 
-This is so for what a person writes to Claude, for what they say, and for each text that they send to a TV. `Orac.CrashReports` and `Orac.SecretFreeFormatter` help, but they cannot know what a new line of yours contains.
+This is so for what a person writes to Claude, for what they say, and for each text that they send to a TV. `Orac.CrashReports` and `Orac.SecretFreeFormatter` help, but they cannot know what is in a line that you add to the log. Check each new line yourself.
 
 ### The app shows the pages
 

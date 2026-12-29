@@ -1,6 +1,6 @@
 # Orac with Docker
 
-Use this page if your Home Assistant is not Home Assistant OS, eg because it runs in Docker too. With Home Assistant OS, Orac is an app, and you do not need this page.
+Use this page if your Home Assistant is not Home Assistant OS, eg because it runs in Docker too. With Home Assistant OS, Orac is an app.
 
 You need:
 
@@ -26,12 +26,12 @@ You need:
    ```
 
 2. Change these lines:
-   - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). Write it exactly as in that list. With a wrong name, Orac's clock shows UTC, and it sets no alarm. Use the same time zone as Home Assistant, because an alarm can ring at the wrong time if the two are different.
+   - `TZ` is [your time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). Write it exactly as in that list. With a wrong name, Orac's clock shows UTC, and it sets no alarm. Use the same time zone as Home Assistant. If the two are different, an alarm can ring at the wrong time.
    - `/PATH_TO_YOUR_CONFIG` is the folder with the configuration of Home Assistant. In the lines for Home Assistant, it is the part before `:/config`. Orac makes its own folder `orac` there, so a backup of Home Assistant contains it.
    - `HOME_ASSISTANT` is the address of Home Assistant. Keep it if Home Assistant runs on this computer. If not, write its address with the number, eg `http://192.168.77.5:8123`. You find the number in Home Assistant, under `Settings`, `System`, and `Network`. A name such as `homeassistant.local` often does not work inside Docker. If your browser opens Home Assistant only with `https`, write that address, eg `https://my-home.example.org:8123`. Every browser has to trust its certificate, so one that you made yourself does not work.
-3. In the folder of that file, run `docker compose up --detach orac`.
-4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. If the name does not work, use the number of the computer. Push `Sign in with Home Assistant`, and sign in as an administrator. You do this once. Nobody else at home has to sign in.
-5. If Orac says "20 devices are not set up yet.", push `Set them up`. Orac then asks where a device is, if it has no area, and what your plugs and switches control.
+3. In the folder with `compose.yaml`, run `docker compose up --detach orac`.
+4. In a browser, open port 4650 of this computer, eg `http://my-computer.local:4650`. If the name does not work, use the number of the computer. Push `Sign in with Home Assistant`, and sign in as an administrator. Orac keeps this login, so nobody else at home has to sign in.
+5. If Orac says eg "20 devices are not set up yet.", push `Set them up`. Orac then asks where each device without an area is, and what your plugs and switches control.
 6. If a plug or a switch opens a door, a gate, or a garage, choose `It opens a door or a gate`. **Do not push its tile before that.** Some plugs work before you answer, so one push could open the gate.
 
 Phones and tablets open the same address. Everybody on your home network can use Orac there, including guests. **Never open this port to the internet.**
@@ -46,7 +46,7 @@ Phones and tablets open the same address. Everybody on your home network can use
 - [What Home Assistant keeps when you type on a TV](../packaging/app/DOCS.md#what-you-type-on-a-tv)
 - [Help if something does not work](../packaging/app/DOCS.md#help)
 
-Three things are different:
+With Docker, this is different:
 
 - Orac is not in the sidebar of Home Assistant. Use the browser in which you have signed in. For 30 days, you can change your house there. Only this browser shows `Not set up yet` on the page `Rooms`, and `Files` and `Sign out` behind the cog. In another browser, open `/files` at Orac's address, eg `http://my-computer.local:4650/files`, and sign in. On a tablet that everybody uses, push `Sign out` when you are done.
 - Orac has no page `Configuration`. You write [the settings](#settings) into `compose.yaml`.
@@ -76,12 +76,12 @@ The key is in `compose.yaml` now, so do not show that file to anybody. [Privacy]
 [The help of the app](../packaging/app/DOCS.md#voice) says how to connect the voice. With Docker, these steps replace the first one there:
 
 1. If you have no voice assistant yet, start `Whisper` and `Piper` as two more containers. [The page of Whisper](https://github.com/OHF-Voice/wyoming-faster-whisper#docker-image) and [the page of Piper](https://github.com/OHF-Voice/wyoming-piper#docker-image) have the commands.
-2. In Home Assistant, open `Settings` and `Devices & services`. Push `Add integration`, and choose `Wyoming Protocol`. The host is `localhost`, and the port is `10460`.
+2. In Home Assistant, open `Settings` and `Devices & services`. Push `Add integration`, and choose `Wyoming Protocol`. For Orac, the host is `localhost`, and the port is `10460`.
 3. Do the same for Whisper with the port `10300`, and for Piper with `10200`.
 
 For `localhost`, Home Assistant needs `network_mode: host`, as in its own guide. If it runs on another computer, the host for Orac is the address of Orac's computer.
 
-At the port `10460`, Orac lets in only its own computer and the one in the line `HOME_ASSISTANT`. So this line needs the address of Home Assistant itself. The address of a proxy does not work. If Home Assistant does not get in, `docker compose logs orac` says which address came.
+At the port `10460`, Orac lets in only its own computer and the one in the line `HOME_ASSISTANT`. So this line needs the address of Home Assistant itself. With the address of a proxy, the voice does not work. If Home Assistant does not get in, `docker compose logs orac` says which address came.
 
 Whisper writes the words of each command into its log. With Docker, they stay in the log of its container until you delete the container. To keep none of them, add `--log-driver none` to the command that starts it. Docker then keeps no message about a fault either.
 
@@ -89,16 +89,14 @@ Whisper writes the words of each command into its log. With Docker, they stay in
 
 Write these lines below `environment` in `compose.yaml`, and run `docker compose up --detach orac` after a change.
 
-| Line                         | What it does                                                                                                                                                                                                      |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ORAC_CLAUDE_KEY`            | Your key for Claude.                                                                                                                                                                                              |
-| `ORAC_CLAUDE_LIMIT: 2`       | The limit for one day, in US dollars, for the whole house. With `0`, Claude is off.                                                                                                                               |
-| `ORAC_VOICE_MODEL: sonnet`   | The model for the voice, `haiku` or `sonnet`. `sonnet` costs about 15 times as much. Without this line, it is `haiku`.                                                                                            |
-| `ORAC_VOICE_DAYS: 30`        | Home Assistant keeps the sound of each answer, and Orac lets it delete what was not played for 30 days. Without this line, it is 90 days.                                                                         |
-| `ORAC_DETAILED_LOG: "true"`  | The log also has each push in your home. Use this to find a fault, and remove the line again later.                                                                                                               |
-| `ORAC_MEASURE_VOICE: "true"` | Use this if you have chosen `Orac` under `Speech-to-text`, and it ends a spoken command too early or too late. Home Assistant then decides when your command is over, and the log gets its length and its pauses. |
-
-While `ORAC_MEASURE_VOICE` is there, Orac does not hear when you have finished. So remove this line again later too.
+| Line                         | What it does                                                                                                                                                                                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ORAC_CLAUDE_KEY`            | Your key for Claude.                                                                                                                                                                                                                                  |
+| `ORAC_CLAUDE_LIMIT: 2`       | The limit for one day, in US dollars, for the whole house. With `0`, Claude is off.                                                                                                                                                                   |
+| `ORAC_VOICE_MODEL: sonnet`   | The model for the voice, `haiku` or `sonnet`. `sonnet` costs about 15 times as much. Without this line, it is `haiku`.                                                                                                                                |
+| `ORAC_VOICE_DAYS: 30`        | Home Assistant keeps the sound of each answer, and Orac lets it delete what was not played for 30 days. Without this line, it is 90 days.                                                                                                             |
+| `ORAC_DETAILED_LOG: "true"`  | The log also has each push in your home. Use this to find a fault, and remove the line again later.                                                                                                                                                   |
+| `ORAC_MEASURE_VOICE: "true"` | Use this if you have chosen `Orac` under `Speech-to-text`, and it ends a spoken command too early or too late. Home Assistant then decides when your command is over, and the log gets its length and its longest pause. Remove the line again later. |
 
 ## Cameras
 
@@ -129,5 +127,5 @@ To go back, write your old version into the line `image` of `compose.yaml`, eg `
 
 - If Orac's page does not open, use the number of the computer in place of its name. If the computer has a firewall, open port 4650 there, as you did with 8123 for Home Assistant.
 - `docker compose logs orac` shows the log of Orac. With `ORAC_DETAILED_LOG`, it says more.
-- If Orac says "Orac itself is not signed in as an administrator of Home Assistant.", somebody else signed in at the start. Make this person an administrator, in Home Assistant under `Settings` and `People`. Or sign in for Orac yourself: first, the other person opens their profile in Home Assistant, and then `Security`. Under `Refresh tokens`, they delete the one with Orac's address. Orac's page then asks for a new sign-in.
+- If Orac says "Orac itself is not signed in as an administrator of Home Assistant.", somebody who is no administrator signed in at the start. Make this person an administrator, in Home Assistant under `Settings` and `People`. Or sign in for Orac yourself: first, the other person deletes Orac's login, as step 4 of [Take Orac away](#take-orac-away) says. Orac's page then asks for a new sign-in.
 - On Fedora, and on other systems with SELinux, Orac can stop at each start with `could not write to file "/data/signing_key.new": permission denied`. Then put `:z` at the end of the line under `volumes`, eg `/PATH_TO_YOUR_CONFIG/orac:/data:z`, and run `docker compose up --detach orac` again.

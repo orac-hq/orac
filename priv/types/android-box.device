@@ -1,5 +1,5 @@
 # A box or a stick with Android TV or Google TV (not tested yet). Orac knows the ones from Google and from NVIDIA. For
-# another one, write this type into its file, because Home Assistant calls it a TV. Its buttons are the same as in
+# another one, write this type into its file, because Home Assistant calls it a TV. Its commands are the same as in
 # android-tv.
 type: player
 keys:

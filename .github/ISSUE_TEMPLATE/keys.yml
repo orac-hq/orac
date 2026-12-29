@@ -31,4 +31,4 @@ body:
     id: version
     attributes:
       label: Version of Orac
-      description: In Home Assistant, look at the page of the app. With Docker, run `docker compose exec orac /opt/orac/bin/orac version`. From the source, write the commit.
+      description: In Orac, push `Rooms`, then the cog, and then `Info`. If there is no `Info`, look at the page of the app in Home Assistant, or run `docker compose exec orac /opt/orac/bin/orac version`. From the source, write the commit.

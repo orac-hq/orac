@@ -1,5 +1,5 @@
-# A Samsung TV (not tested yet). It has one button for HDMI, and none for each socket. Home Assistant takes a second for
-# each button, but it can send several at the same time.
+# A Samsung TV (not tested yet). It has one button for all HDMI sockets. Home Assistant takes a second for each button,
+# but it can send several at the same time.
 type: tv
 fits: samsungtv
 keys at once: yes
