@@ -105,6 +105,7 @@ defmodule Orac.DesignSystem.Page do
     device: "One device",
     chat: "The chat",
     settings: "The settings",
+    info: "The version",
     files: "The files",
     file: "One file"
   ]
@@ -170,6 +171,12 @@ defmodule Orac.DesignSystem.Page do
   defp page(:files), do: sent("/files")
   defp page(:file), do: "home/living-room/living-room.orac" |> file() |> drawn() |> with_lines()
 
+  # Orac knows its commit only from a build. Here it is the one that stands on top of this page.
+  defp page(:info) do
+    Application.put_env(:orac, :commit, commit("%H"))
+    sent("/info")
+  end
+
   defp sent(address), do: address |> House.page() |> elem(0)
 
   defp drawn(rendered),
@@ -213,11 +220,15 @@ defmodule Orac.DesignSystem.Page do
   end
 
   # A commit that only adds this page changes nothing that the page shows.
+  @app ~w(-- assets lib priv)
+
   defp from do
-    app = ~w(-- assets lib priv)
-    commit = ["log", "-1", "--abbrev=8", "--date=format:%-d %B %Y", "--format=%h, %cd"]
-    changes = git(~w(status --porcelain) ++ app)
-    if changes == "", do: git(commit ++ app), else: git(commit ++ app) <> ", with changes"
+    changes = git(~w(status --porcelain) ++ @app)
+    if changes == "", do: commit("%h, %cd"), else: commit("%h, %cd") <> ", with changes"
+  end
+
+  defp commit(format) do
+    git(["log", "-1", "--abbrev=8", "--date=format:%-d %B %Y", "--format=" <> format | @app])
   end
 
   defp git(words), do: "git" |> System.cmd(words, cd: @root) |> elem(0) |> String.trim()
