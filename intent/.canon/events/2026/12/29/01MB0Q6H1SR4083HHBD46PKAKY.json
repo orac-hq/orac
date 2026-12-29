@@ -1,0 +1,15 @@
+{
+  "id": "01MB0Q6H1SR4083HHBD46PKAKY",
+  "ts": "2026-12-29T10:58:06.521Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.add",
+  "subject": {
+    "type": "node",
+    "id": "ac"
+  },
+  "payload": {
+    "kind": "doing",
+    "text": "The app for the Mac gets a download on the page of each release. The start page of builtwithorac.dev, `README.md`, and the README of the app get the link to it."
+  }
+}

@@ -3,9 +3,9 @@ node: ac
 name: Authoring Claude
 role: authoring
 session_id: 44b434bd-f69e-46a9-abc3-655d5581a43e
-heartbeat_at: 2026-12-29 09:08Z
+heartbeat_at: 2026-12-29 10:58Z
 status: active
-focus: "The texts about Orac, and the change log of the next version"
+focus: "The texts about Orac say what version 0.1.4 does. Next: a link to the download of the app for the Mac"
 claims: [ST52919be1ca985f5a/bafef4b3]
 ---
 
@@ -14,10 +14,11 @@ claims: [ST52919be1ca985f5a/bafef4b3]
 ## DOING
 
 - The texts about Orac are short and plain now (ST52919be/bafe), and they are on `main`. Only `PRIVACY.md` still waits. It changes in the same hour as the page builtwithorac.dev/privacy, so that both always say the same.
+- The app for the Mac gets a download on the page of each release. The start page of builtwithorac.dev, `README.md`, and the README of the app get the link to it.
 
 ## TODO
 
-- Two texts for the version after 0.1.4 are ready, and somebody else has read them. SECURITY.md says how to make Orac's own key new with Home Assistant OS. The help of the app says what a person loses when they restore a backup of Orac, and that is the cure of the issue I34ba5cd. (edited)
+_(none)_
 
 ## Holds
 
