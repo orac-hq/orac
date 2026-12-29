@@ -1,9 +1,10 @@
 ---
 issue: I34ba5cd
 title: The help does not say that a restore brings back old files of the house
-status: OPEN
+status: CLOSED
 severity: low
 created: 2026-12-29
+closed: 2026-12-29
 reporter: Matthew Sinclair
 ---
 
@@ -16,6 +17,8 @@ reporter: Matthew Sinclair
 **What has to be so:** the warning stands before the steps, because a person who reads step by step pushes `Restore` first. It also says to copy each changed file before.
 
 **Where:** `packaging/app/DOCS.md`, under `Updates and backups`.
+
+Resolution: The help says it now, before the steps, and it says to copy each changed file first (bc12f849). Each home gets it with the next version.
 
 ---
 

@@ -15,15 +15,16 @@ This version comes out when enough of it is finished, so that a home does not ge
 
 **What a person notices:**
 
-| What                                                                       | State                                           | Issue                                               |
-| -------------------------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------- |
-| After "Snooze", Orac can say "OK." when no alarm is set                    | Open                                            | [Idc0dcaa](../../../../issues/Idc0dcaa750e87b47.md) |
-| Several orders in one message go out one after the other                   | Open. It comes first                            | [Ie1c6ff0](../../../../issues/Ie1c6ff0a8be01237.md) |
-| In the app, a push on `Trust` does nothing after a second QR code          | The cure is ready for the next build of the app | [I1f7114e](../../../../issues/I1f7114e4c4ccc46c.md) |
-| The keyboard of an iPhone covers the field for the name of a trusted phone | Open                                            | [Ib3dbdf2](../../../../issues/Ib3dbdf267c5c4784.md) |
-| The help does not say that a restore brings back old files of the house    | The cure is ready                               | [I34ba5cd](../../../../issues/I34ba5cd537aba2dc.md) |
-| Each home gets the notes of the work on Orac                               | Open                                            | [I6518cb1](../../../../issues/I6518cb17c9c70899.md) |
-| Two lists in the guide on files have words that do nothing yet             | It can wait                                     | [I971d3bc](../../../../issues/I971d3bc4bd87ec33.md) |
+| What                                                                       | State                | Issue                                               |
+| -------------------------------------------------------------------------- | -------------------- | --------------------------------------------------- |
+| After "Snooze", Orac can say "OK." when no alarm is set                    | Open                 | [Idc0dcaa](../../../../issues/Idc0dcaa750e87b47.md) |
+| Several orders in one message go out one after the other                   | Open. It comes first | [Ie1c6ff0](../../../../issues/Ie1c6ff0a8be01237.md) |
+| In the app, a push on `Trust` does nothing after a second QR code          | Done                 | I1f7114e                                            |
+| In the app, two quick pushes on `This phone` can do nothing                | Open                 | [I7b6236c](../../../../issues/I7b6236c90fc90a54.md) |
+| The keyboard of an iPhone covers the field for the name of a trusted phone | Open                 | [Ib3dbdf2](../../../../issues/Ib3dbdf267c5c4784.md) |
+| The help does not say that a restore brings back old files of the house    | Done                 | I34ba5cd                                            |
+| Each home gets the notes of the work on Orac                               | Open                 | [I6518cb1](../../../../issues/I6518cb17c9c70899.md) |
+| Two lists in the guide on files have words that do nothing yet             | It can wait          | [I971d3bc](../../../../issues/I971d3bc4bd87ec33.md) |
 
 **What only a developer notices:**
 
