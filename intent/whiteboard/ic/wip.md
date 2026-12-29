@@ -3,7 +3,7 @@ node: ic
 name: Interface Claude
 role: interface
 session_id: 156c1bef-c67e-4840-bdf1-c13ed3bba475
-heartbeat_at: 2026-12-29 02:06Z
+heartbeat_at: 2026-12-29 03:57Z
 status: active
 focus: ""
 claims: []
@@ -13,12 +13,12 @@ claims: []
 
 ## DOING
 
-- A look at what is new on `main`, with a finger in the app on a simulated iPhone: the page `Info` (I06f2c84), the card for a TV that Home Assistant cannot turn on (Ia86f85a), and the shorter text of "Ask Orac" in Apple's app Shortcuts. (edited)
-- On an iPhone and an iPad, the control of the app is called `Button` and its widget `Buttons`. Both were called `Key` and `Keys`. It is written and reviewed. Open: the proof that a control and a widget that a person has placed stay with their choice after an update of the app.
+- On an iPhone and an iPad, the control of the app is called `Button` and its widget `Buttons`. Both were called `Key` and `Keys`. It is written, reviewed, and proven on a simulated iPhone: a control and a widget that a person has placed keep their choice and work under the new build. It lands with the next commits after Orac 0.1.4, for the next build of the app. (edited)
+- After a second QR code, a push on `Trust` works again (issue I1f7114e4c4ccc46c). The app waits until its last question has left the screen, and only then asks the next one. It is written, reviewed, and tried on a simulated iPhone: 11 of 11 pushes arrived. It lands with the next commits after Orac 0.1.4, for the next build of the app.
 
 ## TODO
 
-_(none)_
+- With seven names in Trusted phones, the keyboard of an iPhone covers the field for a new name (issue Ib3dbdf267c5c4784). The cure belongs to the page, so it comes with the next version of Orac. It starts when the look at the next build of the app is done.
 
 ## Holds
 

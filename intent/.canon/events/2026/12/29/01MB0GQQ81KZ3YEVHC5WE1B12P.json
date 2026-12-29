@@ -1,0 +1,15 @@
+{
+  "id": "01MB0GQQ81KZ3YEVHC5WE1B12P",
+  "ts": "2026-12-29T09:05:09.889Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "issues.add",
+  "subject": {
+    "type": "issue",
+    "id": "I1f7114e4c4ccc46c"
+  },
+  "payload": {
+    "severity": "low",
+    "title": "In the app, a push on Trust does nothing after a second QR code"
+  }
+}

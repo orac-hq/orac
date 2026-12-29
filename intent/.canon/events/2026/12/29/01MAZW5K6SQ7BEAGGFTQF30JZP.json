@@ -1,0 +1,16 @@
+{
+  "id": "01MAZW5K6SQ7BEAGGFTQF30JZP",
+  "ts": "2026-12-29T03:05:44.409Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.edit",
+  "subject": {
+    "type": "node",
+    "id": "ic"
+  },
+  "payload": {
+    "kind": "doing",
+    "seq": 4,
+    "text": "On an iPhone and an iPad, the control of the app is called `Button` and its widget `Buttons`. Both were called `Key` and `Keys`. It is written, reviewed, and proven on a simulated iPhone: a control and a widget that a person has placed keep their choice and work under the new build. It lands with the next commits after Orac 0.1.4, for the next build of the app."
+  }
+}

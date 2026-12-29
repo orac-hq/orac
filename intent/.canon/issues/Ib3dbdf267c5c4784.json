@@ -1,0 +1,13 @@
+{
+  "schema": "intent/issue@4.0",
+  "id": "Ib3dbdf267c5c4784",
+  "origin": "01MB0GR9FWJG60060S4B29FEVF",
+  "realised": true,
+  "slug": "the-keyboard-of-an-iphone-covers-the-field-for-t",
+  "title": "The keyboard of an iPhone covers the field for the name of a trusted phone",
+  "status": "open",
+  "severity": "low",
+  "created": "2026-12-29",
+  "reporter": "Matthew Sinclair",
+  "body": "With seven names in `Trusted phones`, the keyboard of an iPhone covers most of the field for a new name and of the button `Trust a phone`. A person cannot read what they write.\n\n**The way out:** drag the list up a little, or write the name and push the blue key of the keyboard.\n\n**Where:** the page `Trusted phones`, seen on a simulated iPhone 17 with iOS 27.2. With six names, the field is free.\n"
+}
