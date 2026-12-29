@@ -1,0 +1,8 @@
+{
+  "schema": "intent/team-declaration@1.0",
+  "base": "team",
+  "layers": [],
+  "mediator": "vc",
+  "human": "hv",
+  "readme_baseline": "739ac53f9c431b01dfc79c88cecc1525ce27c4947669cb81a2b477266f4d2682"
+}

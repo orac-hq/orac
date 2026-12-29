@@ -1,0 +1,14 @@
+{
+  "id": "01MAZPPHXX1TTKHFQAG25ETSJK",
+  "ts": "2026-12-29T01:30:08.704Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "Orac",
+  "op": "init",
+  "subject": {
+    "type": "project",
+    "id": "Orac"
+  },
+  "payload": {
+    "intent_version": "3.8.0"
+  }
+}

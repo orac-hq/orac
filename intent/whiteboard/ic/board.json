@@ -1,0 +1,17 @@
+{
+  "schema": "intent/board@4.1",
+  "node": {
+    "moniker": "ic",
+    "name": "Interface Claude",
+    "role": "interface",
+    "heartbeat_at": "2026-12-29T01:30:08.787Z",
+    "status": "paused",
+    "focus": "",
+    "claims": [],
+    "recorded_at": "2026-12-29T01:30:08.787Z",
+    "migrated_at": "2026-12-29T01:30:08.787Z"
+  },
+  "items": [],
+  "sent": [],
+  "handled": []
+}

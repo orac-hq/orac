@@ -1,0 +1,13 @@
+{
+  "intent_version": "3.8.0",
+  "project_name": "Orac",
+  "author": "Matthew Sinclair",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "created": "2026-12-29T01:30:08.704Z",
+  "intent_dir": "intent",
+  "languages": ["elixir","rust","swift","shell","author"],
+  "contracts": "dotclaude",
+  "backup": {
+    "schedule": "daily"
+  }
+}
