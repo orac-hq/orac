@@ -1,0 +1,15 @@
+{
+  "id": "01MAZVQSKS6B8Z76VFFJ1HD3TD",
+  "ts": "2026-12-29T02:58:12.217Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "issues.add",
+  "subject": {
+    "type": "issue",
+    "id": "Idc0dcaa750e87b47"
+  },
+  "payload": {
+    "severity": "low",
+    "title": "After \"Snooze\", Orac can say \"OK.\" when no alarm is set"
+  }
+}

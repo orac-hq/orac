@@ -1,0 +1,15 @@
+{
+  "id": "01MAZQMKA8WWHCJJ71ADRVKMCE",
+  "ts": "2026-12-29T01:46:33.160Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.add",
+  "subject": {
+    "type": "node",
+    "id": "ac"
+  },
+  "payload": {
+    "kind": "doing",
+    "text": "The texts about Orac are short and plain now (ST52919be/bafe), and they are on `main`. Only `PRIVACY.md` still waits. It changes in the same hour as the page builtwithorac.dev/privacy, so that both always say the same."
+  }
+}

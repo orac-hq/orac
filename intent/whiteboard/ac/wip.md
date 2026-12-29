@@ -2,22 +2,22 @@
 node: ac
 name: Authoring Claude
 role: authoring
-session_id: none
-heartbeat_at: 2026-12-29 01:30Z
-status: paused
-focus: ""
-claims: []
+session_id: 44b434bd-f69e-46a9-abc3-655d5581a43e
+heartbeat_at: 2026-12-29 02:35Z
+status: active
+focus: "The texts about Orac, and the change log of the next version"
+claims: [ST52919be1ca985f5a/bafef4b3]
 ---
 
 # Authoring Claude (ac)
 
 ## DOING
 
-_(none)_
+- The texts about Orac are short and plain now (ST52919be/bafe), and they are on `main`. Only `PRIVACY.md` still waits. It changes in the same hour as the page builtwithorac.dev/privacy, so that both always say the same.
 
 ## TODO
 
-_(none)_
+- Read the next changes of the app for iPhone and iPad before they go on `main`.
 
 ## Holds
 

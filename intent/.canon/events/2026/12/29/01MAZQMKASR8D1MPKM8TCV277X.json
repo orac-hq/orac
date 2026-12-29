@@ -1,0 +1,15 @@
+{
+  "id": "01MAZQMKASR8D1MPKM8TCV277X",
+  "ts": "2026-12-29T01:46:33.177Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.add",
+  "subject": {
+    "type": "node",
+    "id": "ac"
+  },
+  "payload": {
+    "kind": "todo",
+    "text": "The texts of the version after 0.1.3 (ST52919be/d6a9): the change log, two sentences in the guides on a TV that Home Assistant cannot turn on, and how to find the version on the page `Info`."
+  }
+}
