@@ -21,8 +21,8 @@ struct Origin: Equatable {
 /// The address of an Orac. A person has typed it, the app has found it at home, or a link
 /// has brought it. Only a link needs `isAtHome`: it can come from anybody.
 struct Address: Codable, Hashable {
-  /// Orac takes one of these ports. A person who types an address without a port
-  /// means the first one.
+  /// Orac takes one of these ports. An address that a person has typed without a port
+  /// gets the first one.
   static let ports = 4650...4659
 
   /// Its first page.

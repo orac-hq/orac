@@ -386,7 +386,7 @@ defmodule OracWeb.NewDevices do
 
   def new_room(_another_question, _entity, _name), do: nil
 
-  @doc "The answer goes out. Until `done/3`, this screen takes no other one."
+  @doc "The answer goes out. Until `done/2`, this screen takes no other one."
   @spec busy(t(), answer(), reference()) :: t()
   def busy(%__MODULE__{busy: nil} = run, %{id: id, call: call}, ref),
     do: %{run | busy: %{ref: ref, answer: id, call: call}, trouble: nil}

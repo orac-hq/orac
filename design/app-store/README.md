@@ -17,7 +17,7 @@ You need a Mac with Xcode, and [the app](../../native/apple/Orac/README.md) in t
 
 1. Put `#made-up { display: none; }` at the end of `assets/css/app.css`. This hides the yellow line of the made-up house.
 2. Start the made-up house with `REAL_CLAUDE=1 mix phx.server`, and with a key for Claude in `ORAC_CLAUDE_KEY`. Only the picture of the chat needs this. It costs a few cents.
-3. A simulator hears the room around your Mac. So take the microphone away from the app before its first start: `xcrun simctl privacy booted revoke microphone com.geodica.orac`.
+3. A simulator hears the room around your Mac. So take the microphone away from the app before its first start: `xcrun simctl privacy booted revoke microphone com.geodica.orac.test`.
 4. On the iPad, open `Settings`, `Multitasking & Gestures`, and choose `Full-Screen Apps`. If not, the picture has a handle for the window in its corner.
 5. Set the line at the top: `xcrun simctl status_bar booted override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState discharging --batteryLevel 100`. For the iPhone, add `--cellularMode active --cellularBars 4 --operatorName ''`.
 6. Open the app from the Home Screen, and write `localhost:4640` as the address. Push `Watch TV` in the living room, and turn `Reading Lamp` and `Christmas Tree` on.

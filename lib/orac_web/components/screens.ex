@@ -799,7 +799,7 @@ defmodule OracWeb.Screens do
 
   @doc """
   What an administrator has first, and then which rooms this screen shows, and in which order. Each of the others can choose for
-  itself.
+  itself. The last key leads to the page that says which Orac runs (`info/1`).
   """
   attr :rooms, :list, required: true, doc: "in the order of this screen"
   attr :hidden, :list, required: true, doc: "as `OracWeb.HiddenRooms` has them"

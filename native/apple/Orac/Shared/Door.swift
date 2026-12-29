@@ -1,7 +1,7 @@
 import Foundation
 
-/// What the app asks an Orac without a page (`OracWeb.AppController`). Nobody
-/// answers here when the person is not at home.
+/// What the app asks an Orac without a page (`OracWeb.AppController`). When the person
+/// is not at home, only a house with a public name answers here.
 enum Door {
   /// A house, with its keys as they are at this moment.
   struct Sight {
