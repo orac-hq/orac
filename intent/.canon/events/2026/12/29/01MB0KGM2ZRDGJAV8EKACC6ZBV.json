@@ -1,0 +1,15 @@
+{
+  "id": "01MB0KGM2ZRDGJAV8EKACC6ZBV",
+  "ts": "2026-12-29T09:53:43.008Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "issues.add",
+  "subject": {
+    "type": "issue",
+    "id": "I7b6236c90fc90a54"
+  },
+  "payload": {
+    "severity": "low",
+    "title": "In the app, two quick pushes on `This phone` can do nothing"
+  }
+}

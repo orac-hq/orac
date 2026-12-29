@@ -1,0 +1,13 @@
+{
+  "schema": "intent/issue@4.0",
+  "id": "I7b6236c90fc90a54",
+  "origin": "01MB0KGM2ZRDGJAV8EKACC6ZBV",
+  "realised": true,
+  "slug": "in-the-app-two-quick-pushes-on-this-phone-can-do",
+  "title": "In the app, two quick pushes on `This phone` can do nothing",
+  "status": "open",
+  "severity": "low",
+  "created": "2026-12-29",
+  "reporter": "Matthew Sinclair",
+  "body": "When the answers of a house take about a quarter of a second, two quick pushes on `This phone` on the page Trusted phones can do nothing: the app does not open the link, and so it asks no question. One more push brings the question, and no phone gets trust without a yes.\n"
+}

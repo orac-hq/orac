@@ -3,7 +3,7 @@ node: ic
 name: Interface Claude
 role: interface
 session_id: 156c1bef-c67e-4840-bdf1-c13ed3bba475
-heartbeat_at: 2026-12-29 03:57Z
+heartbeat_at: 2026-12-29 09:47Z
 status: active
 focus: ""
 claims: []
@@ -13,8 +13,7 @@ claims: []
 
 ## DOING
 
-- On an iPhone and an iPad, the control of the app is called `Button` and its widget `Buttons`. Both were called `Key` and `Keys`. It is written, reviewed, and proven on a simulated iPhone: a control and a widget that a person has placed keep their choice and work under the new build. It lands with the next commits after Orac 0.1.4, for the next build of the app. (edited)
-- After a second QR code, a push on `Trust` works again (issue I1f7114e4c4ccc46c). The app waits until its last question has left the screen, and only then asks the next one. It is written, reviewed, and tried on a simulated iPhone: 11 of 11 pushes arrived. It lands with the next commits after Orac 0.1.4, for the next build of the app.
+_(none)_
 
 ## TODO
 

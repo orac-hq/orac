@@ -2,12 +2,12 @@
   "schema": "intent/issue@4.0",
   "id": "I1f7114e4c4ccc46c",
   "origin": "01MB0GQQ81KZ3YEVHC5WE1B12P",
-  "realised": true,
   "slug": "in-the-app-a-push-on-trust-does-nothing-after-a",
   "title": "In the app, a push on Trust does nothing after a second QR code",
-  "status": "open",
+  "status": "closed",
   "severity": "low",
   "created": "2026-12-29",
+  "closed": "2026-12-29",
   "reporter": "Matthew Sinclair",
-  "body": "When the app asks \"Trust this iPhone in “Home”?\" and a person scans another QR code at that moment, the app asks again, but a push on `Trust` only closes the question. The phone gets no trust.\n\n**The way out:** scan the code once more, and then push `Trust`.\n\n**Where:** the app for iPhone and iPad, made from the code of Orac 0.1.4 or before.\n"
+  "body": "When the app asks \"Trust this iPhone in “Home”?\" and a person scans another QR code at that moment, the app asks again, but a push on `Trust` only closes the question. The phone gets no trust.\n\n**The way out:** scan the code once more, and then push `Trust`.\n\n**Where:** the app for iPhone and iPad, made from the code of Orac 0.1.4 or before.\n\nResolution: The app waits until its last question has left the screen, and only then asks the next one. It comes with the next build of the app."
 }
