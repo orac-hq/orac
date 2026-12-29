@@ -89,7 +89,7 @@ One shortcut can take whole sentences to Orac's chat. For this, Orac needs a key
 
 Then make a shortcut as above, with three differences. In step 2, push `Ask Orac`. Leave out step 3, so that Siri asks you for the sentence each time. In step 4, write a name such as "Ask the house".
 
-Say "Hey Siri, ask the house." Siri asks "What do you want to ask?" Say eg "Turn on the lamp in the kitchen, and put milk on the shopping list." Siri then says Orac's answer. This has been tested on an iPhone, by voice. [Privacy](../../../PRIVACY.md#who-else-gets-something) says what Siri gets.
+Say "Hey Siri, ask the house." Siri asks "What do you want to ask?" Say eg "Turn on the lamp in the kitchen, and put milk on the shopping list." Siri then says Orac's answer. This has been tested on an iPhone, by voice. [Privacy](../../../PRIVACY.md#siri-when-you-give-it-a-whole-sentence-for-orac) says what Siri gets.
 
 - Name the room, because Orac does not know where you are. Without a room, it asks before it turns on something that more than one room has.
 - Siri asks first in the same cases as above. It also asks before Orac turns on a device that gets hot, removes or moves an alarm, or searches the web without your request.

@@ -81,7 +81,7 @@ If your own words clearly say what to do with which device, Orac does not ask. T
 
 ### What leaves your home
 
-Apart from your Home Assistant, Orac talks only to Anthropic, and only if it has your key for Claude. [Privacy](PRIVACY.md#what-goes-to-anthropic) says what goes there, and how long it stays. Orac sends nothing to the people who make it, and its pages load nothing from another site. About the app, these people get only [what Apple gives them](PRIVACY.md#who-else-gets-something).
+Apart from your Home Assistant, Orac talks only to Anthropic, and only if it has your key for Claude. [Privacy](PRIVACY.md#what-goes-to-anthropic) says what goes there, and how long it stays. Orac sends nothing to the people who make it, and its pages load nothing from another site. About the app, these people get only [what Apple gives them](PRIVACY.md#the-people-who-make-orac).
 
 ### Who can change your files
 
