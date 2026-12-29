@@ -4,6 +4,8 @@ name: checks
 on:
   push:
     branches: [main]
+    # These files plan the work, and nothing runs with them. So a change there needs no run, and it does not end the one before it.
+    paths-ignore: ['intent/**']
   pull_request:
   # Somebody can find a security hole in a package while nobody changes Orac.
   schedule:
