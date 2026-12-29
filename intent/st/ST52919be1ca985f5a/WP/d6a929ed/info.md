@@ -15,16 +15,16 @@ Each fault is an issue, and it closes with the commit that cures it. No day is s
 
 **What a person notices:**
 
-| What                                                                                        | State                   | Issue                                               |
-| ------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------- |
-| Orac can say that an alarm rings again when none is set                                     | In work. It comes first | [Iabd49a2](../../../../issues/Iabd49a22c97ab326.md) |
-| A page wrongly says that a room is not answering, when Home Assistant cannot turn on its TV | Done                    | Ia86f85a                                            |
-| No page says which version of Orac runs                                                     | Done                    | I06f2c84                                            |
-| Each home gets the notes of the work on Orac                                                | Open                    | [I6518cb1](../../../../issues/I6518cb17c9c70899.md) |
-| Small faults in what Orac does and says after an order                                      | Open                    | [I4353d81](../../../../issues/I4353d8117d625f34.md) |
-| After an alarm has rung, a time that the person says can get lost                           | Open                    | [I821a0ae](../../../../issues/I821a0ae7033ba30d.md) |
-| An alarm in another room can ring again after a wish for more sleep                         | Done                    | I860c2b2                                            |
-| Two lists in the guide on files have words that do nothing yet                              | It can wait             | [I971d3bc](../../../../issues/I971d3bc4bd87ec33.md) |
+| What                                                                                        | State       | Issue                                               |
+| ------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------- |
+| Orac can say that an alarm rings again when none is set                                     | Done        | Iabd49a2                                            |
+| A page wrongly says that a room is not answering, when Home Assistant cannot turn on its TV | Done        | Ia86f85a                                            |
+| No page says which version of Orac runs                                                     | Done        | I06f2c84                                            |
+| Each home gets the notes of the work on Orac                                                | Open        | [I6518cb1](../../../../issues/I6518cb17c9c70899.md) |
+| Small faults in what Orac does and says after an order                                      | Open        | [I4353d81](../../../../issues/I4353d8117d625f34.md) |
+| After an alarm has rung, a time that the person says can get lost                           | Open        | [I821a0ae](../../../../issues/I821a0ae7033ba30d.md) |
+| An alarm in another room can ring again after a wish for more sleep                         | Done        | I860c2b2                                            |
+| Two lists in the guide on files have words that do nothing yet                              | It can wait | [I971d3bc](../../../../issues/I971d3bc4bd87ec33.md) |
 
 **What only a developer notices:**
 
