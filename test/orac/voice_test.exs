@@ -1653,6 +1653,7 @@ defmodule Orac.VoiceTest do
       end
 
       hear(context, "Ten more minutes.")
+      gives_timers([])
       assert heard() == {:says, "It rings again in ten minutes."}
     end
 
