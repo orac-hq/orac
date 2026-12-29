@@ -1,0 +1,15 @@
+{
+  "id": "01MAZR49XNH60EDXD8XXQYH5YY",
+  "ts": "2026-12-29T01:55:07.829Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.add",
+  "subject": {
+    "type": "node",
+    "id": "ic"
+  },
+  "payload": {
+    "kind": "doing",
+    "text": "A look at what is new on `main`, with a finger in the app on a simulated iPhone: the page `Info` (I06f2c84), the card for a TV that Home Assistant cannot turn on (Ia86f85a), and the shorter text of \"Ask Orac\" in Apple's app Shortcuts."
+  }
+}

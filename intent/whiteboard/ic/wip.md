@@ -2,9 +2,9 @@
 node: ic
 name: Interface Claude
 role: interface
-session_id: none
-heartbeat_at: 2026-12-29 01:30Z
-status: paused
+session_id: 156c1bef-c67e-4840-bdf1-c13ed3bba475
+heartbeat_at: 2026-12-29 02:06Z
+status: active
 focus: ""
 claims: []
 ---
@@ -13,7 +13,8 @@ claims: []
 
 ## DOING
 
-_(none)_
+- A look at what is new on `main`, with a finger in the app on a simulated iPhone: the page `Info` (I06f2c84), the card for a TV that Home Assistant cannot turn on (Ia86f85a), and the shorter text of "Ask Orac" in Apple's app Shortcuts. (edited)
+- On an iPhone and an iPad, the control of the app is called `Button` and its widget `Buttons`. Both were called `Key` and `Keys`. It is written and reviewed. Open: the proof that a control and a widget that a person has placed stay with their choice after an update of the app.
 
 ## TODO
 

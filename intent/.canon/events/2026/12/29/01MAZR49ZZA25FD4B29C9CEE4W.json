@@ -1,0 +1,15 @@
+{
+  "id": "01MAZR49ZZA25FD4B29C9CEE4W",
+  "ts": "2026-12-29T01:55:07.903Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.add",
+  "subject": {
+    "type": "node",
+    "id": "ic"
+  },
+  "payload": {
+    "kind": "doing",
+    "text": "The tests of the app leave no empty files on the Mac any more. This is on `main` (If77f7ba)."
+  }
+}

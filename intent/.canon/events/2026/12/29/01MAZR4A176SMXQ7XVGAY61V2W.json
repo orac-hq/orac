@@ -1,0 +1,15 @@
+{
+  "id": "01MAZR4A176SMXQ7XVGAY61V2W",
+  "ts": "2026-12-29T01:55:07.943Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wb.add",
+  "subject": {
+    "type": "node",
+    "id": "ic"
+  },
+  "payload": {
+    "kind": "doing",
+    "text": "On an iPhone and an iPad, the control of the app is called `Button` and its widget `Buttons`. Both were called `Key` and `Keys`. It is written and reviewed. Open: the proof that a control and a widget that a person has placed stay with their choice after an update of the app."
+  }
+}
