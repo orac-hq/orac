@@ -433,7 +433,9 @@ defmodule Orac.Chat.OnlyWordsTest do
             {"I have to get up at seven", "Do you want music, too? I'll wake you at seven."},
             {"We're getting up at seven", "I'll wake you at seven."},
             {"We are getting up at seven", "I'll wake you at seven."},
-            {"My alarm clock is broken", "No worries, an alarm is set."}
+            {"My alarm clock is broken", "No worries, an alarm is set."},
+            {"Good night", "Sleep well. Your alarm is set for seven."},
+            {"Thanks", "You're welcome. Your alarm is set."}
           ],
           do: assert({said, text, both(said, text)} == {said, text, @looks})
     end
@@ -674,6 +676,12 @@ defmodule Orac.Chat.OnlyWordsTest do
         both = both(said, text, called: called, before: called(off))
         assert {off, said, text, both} == {off, said, text, @at_once}
       end
+
+      # A doorbell rings too, so that goes out in the end.
+      for off <- [alarm_call("stop"), alarm_call("cancel_all")],
+          said <- ["Does the doorbell work?", "The doorbell is so loud"],
+          both = both(said, "It rings on each phone.", before: called(off)),
+          do: assert({off, said, both} == {off, said, @later})
     end
 
     test "success: beside a question about something else, that answer goes out at once too" do
@@ -740,8 +748,11 @@ defmodule Orac.Chat.OnlyWordsTest do
           call <- [alarm_call("stop"), alarm_call("cancel_all"), timer_call("stop")],
           do: assert({said, call, both(said, @again, called: [call])} == {said, call, @looks})
 
-      both = both("Stop it, and leave me alone", "OK, ten.", called: [alarm_call("stop")])
-      assert both == @looks
+      for {said, text} <- [
+            {"Stop it, and leave me alone", "OK, ten."},
+            {"Stop it. Can I sleep a bit longer?", "OK, nine more minutes."}
+          ],
+          do: assert({said, both(said, text, called: [alarm_call("stop")])} == {said, @looks})
     end
 
     test "failure: neither is one for tomorrow" do
