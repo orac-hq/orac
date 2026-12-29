@@ -1,0 +1,14 @@
+{
+  "id": "01MB0VD0YY1SRQQ94X2SAEBPX6",
+  "ts": "2026-12-29T12:11:33.727Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "ac.satisfy",
+  "subject": {
+    "type": "ac",
+    "id": "ST52919be1ca985f5a/AC-d210d4f0.2"
+  },
+  "payload": {
+    "evidence": "On 29 December 2026, a person loaded the app from the page of v0.1.4 with a web browser, and opened it on a Mac. macOS accepts it as an app with Apple's check (`spctl`: accepted, Notarized Developer ID). The mark of the download on the app says that the person said yes to the usual question. The window and the panel in the menu bar showed the rooms."
+  }
+}

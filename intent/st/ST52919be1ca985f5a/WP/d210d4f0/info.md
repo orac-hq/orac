@@ -25,7 +25,7 @@ GitHub does not build it, because nothing of Orac runs on a Mac there. The app g
 
 ## Where it stands
 
-On 29 December 2026, the page of Orac 0.1.4 got the app, and `README.md`, the README of the app, and the site link to it.
+On 29 December 2026, the page of Orac 0.1.4 got the app, and `README.md`, the README of the app, and the site link to it. On the same day, a person loaded it from there and opened it on a Mac. The window and the panel in the menu bar showed the rooms.
 
 A dry run of the next release names the new stage before the tag. It stops when the login for Apple's check is not there. For 0.1.4, a person ran the parts one after the other. The next release is the first that runs them together, and that shows the third point of this package.
 

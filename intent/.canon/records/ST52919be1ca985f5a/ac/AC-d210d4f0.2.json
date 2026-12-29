@@ -3,6 +3,7 @@
   "text": "The app from that page is signed and has Apple's check. So macOS asks only its usual question about an app from the internet, and then opens it.",
   "kind": "non-test",
   "state": {
-    "is": "unsatisfied"
+    "is": "satisfied",
+    "evidence": "On 29 December 2026, a person loaded the app from the page of v0.1.4 with a web browser, and opened it on a Mac. macOS accepts it as an app with Apple's check (`spctl`: accepted, Notarized Developer ID). The mark of the download on the app says that the person said yes to the usual question. The window and the panel in the menu bar showed the rooms."
   }
 }
