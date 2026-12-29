@@ -3,6 +3,7 @@
   "text": "Each promise of PRIVACY.md and SECURITY.md is still there.",
   "kind": "non-test",
   "state": {
-    "is": "unsatisfied"
+    "is": "satisfied",
+    "evidence": "On 29 December 2026, a list of the promises in the old pages was compared with both pages at 8786e634. Each promise is still there. A second reader compared each changed line of PRIVACY.md with the code, and found two facts that the old page had left out. The page has them now, and https://builtwithorac.dev/privacy has the same text since 11:41Z."
   }
 }

@@ -2,7 +2,7 @@
 wp_id: WP-bafe
 title: Each text about Orac is short and plain
 scope: M
-status: WIP
+status: Done
 ---
 
 # WP-bafe: Each text about Orac is short and plain
@@ -11,7 +11,7 @@ status: WIP
 
 A person who reads about Orac gets short and plain text, with the facts first.
 
-Each text is on `main`, except `PRIVACY.md`. That one lands together with the page <https://builtwithorac.dev/privacy>, so that both always say the same.
+Each text is on `main` since 29 December 2026. `PRIVACY.md` and the page <https://builtwithorac.dev/privacy> always say the same. When one of them changes, the other changes in the same hour.
 
 These are the texts:
 
@@ -20,7 +20,7 @@ These are the texts:
 - `packaging/app/DOCS.md`, the help in Home Assistant
 - `native/apple/Orac/README.md`, the page on the app for a developer
 
-Together they had more than 32,000 words before, and they have about 28,000 now.
+Together they had more than 32,000 words before, and they have fewer than 29,000 now.
 
 ## The rules for a text
 

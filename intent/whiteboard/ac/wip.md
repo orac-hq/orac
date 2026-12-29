@@ -3,21 +3,21 @@ node: ac
 name: Authoring Claude
 role: authoring
 session_id: 44b434bd-f69e-46a9-abc3-655d5581a43e
-heartbeat_at: 2026-12-29 11:21Z
+heartbeat_at: 2026-12-29 11:43Z
 status: active
-focus: "The app for the Mac is a download on the page of each release now. The page on privacy in plain words still waits"
-claims: [ST52919be1ca985f5a/bafef4b3]
+focus: "The texts about Orac are short and plain, and all of them are public. Next, in the next version: its change log, and the guides"
+claims: []
 ---
 
 # Authoring Claude (ac)
 
 ## DOING
 
-- The texts about Orac are short and plain now (ST52919be/bafe), and they are on `main`. Only `PRIVACY.md` still waits. It changes in the same hour as the page builtwithorac.dev/privacy, so that both always say the same.
+_(none)_
 
 ## TODO
 
-_(none)_
+- XS: the help says that `Detailed log` records each push. It also records each change of a device, and when somebody speaks to a voice device. The sentence changes with the next version.
 
 ## Holds
 
