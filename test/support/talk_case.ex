@@ -59,7 +59,7 @@ defmodule Orac.TalkCase do
 
   setup %{test: test, tmp_dir: folder} = context do
     pucks = Map.get(context, :pucks, %{"puck" => "The Shed"})
-    house = start_house(test, rooms: rooms(context))
+    house = start_house(test, rooms: rooms(context), answers: :says_so)
     files = start_supervised!({Files.Server, folder: folder, name: nil})
     areas = for {_puck, room} <- pucks, do: {area(room), room}
     things = for {puck, room} <- pucks, do: thing(satellite(puck), puck, area(room))
@@ -184,7 +184,6 @@ defmodule Orac.TalkCase do
         play(context, rounds, how, came)
 
       {:action, action} ->
-        reports(context.house, action)
         # So long, the next key of the same call waits.
         let_pass(context.chat, 300)
         play(context, rounds, how, went_out(came, action.entity, action.service))
@@ -215,7 +214,7 @@ defmodule Orac.TalkCase do
     %{state: state} = look(context.chat)
     if state == :thinking, do: raise("The chat goes on behind the answer")
     House.rooms(context.house)
-    late(context, %{came | hears: hears})
+    late(%{came | hears: hears})
   end
 
   # The test hears only the page of a chat, and the answers.
@@ -228,11 +227,10 @@ defmodule Orac.TalkCase do
   defp look(page), do: Chat.open(page)
 
   # An action can come a moment behind the answer, because the house sends it. The chat itself waits for everything else.
-  defp late(context, came) do
+  defp late(came) do
     receive do
       {:action, action} ->
-        reports(context.house, action)
-        late(context, went_out(came, action.entity, action.service))
+        late(went_out(came, action.entity, action.service))
 
       late when elem(late, 0) in [:asked, :uses_intent, :asks_home_assistant] ->
         raise "This came behind the answer: #{inspect(late)}"
@@ -252,12 +250,6 @@ defmodule Orac.TalkCase do
   defp went_out(came, thing, what) do
     what = what |> String.split(".") |> List.last()
     Map.update!(came, :went_out, &(&1 ++ [{thing, what}]))
-  end
-
-  # Each thing does at once what it hears, and says so.
-  defp reports(house, %{entity: entity, service: service}) do
-    way = if service =~ "turn_off", do: "off", else: "on"
-    say(house, {:state, entity, switched(entity, way)})
   end
 
   defp the_list("config/entity_registry/list"),

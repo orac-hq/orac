@@ -13,6 +13,7 @@ defmodule Orac.HouseCase do
   different:
 
   - `:by_hand`: it says nothing until the test does;
+  - `:says_so`: each thing also does at once what it hears, and says so. The house has that before anybody can look at it;
   - `{:done, time}`: it is done with each action after that time, in milliseconds;
   - `{:refused, time}`: each action ends with an error after that time, eg because a device hangs.
   """
@@ -361,6 +362,7 @@ defmodule Orac.HouseCase do
 
     case answers do
       :by_hand -> :ok
+      :says_so -> says_so(action)
       {:done, time} -> say_later(test, {:done, action}, time)
       {:refused, time} -> say_later(test, {:refused, action, "Timeout communicating"}, time)
     end
@@ -369,6 +371,13 @@ defmodule Orac.HouseCase do
   def send_action(test, action) do
     say(self(), {:done, action})
     send_action({:by_hand, test}, action)
+  end
+
+  defp says_so(%{entity: entity, service: service} = action) do
+    way = if service =~ "turn_off", do: "off", else: "on"
+    say(self(), {:done, action})
+    say(self(), {:state, entity, switched(entity, way)})
+    :ok
   end
 
   defp say_later(test, event, time),

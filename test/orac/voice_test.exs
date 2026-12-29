@@ -4027,10 +4027,11 @@ defmodule Orac.VoiceTest do
 
   defp turns(thing, key), do: press(@barn, @barn <> "/" <> thing, [key])
 
-  # The house turns it on, and then it says so itself.
+  # The house turns it on, and then it says so itself. The chat hears that before anything that the test does next.
   defp goes_on(context, entity) do
     assert_receive {:action, %{entity: ^entity}}
     say(context.house, {:state, entity, switched(entity, "on")})
+    let_pass(context.chat, 0)
   end
 
   defp snug_is_on(house) do
