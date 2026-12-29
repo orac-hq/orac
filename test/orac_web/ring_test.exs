@@ -256,12 +256,13 @@ defmodule OracWeb.RingTest do
     end
   end
 
-  test "success: in the settings, two rooms stand beside each other" do
+  test "success: in the settings, two rooms stand beside each other, and Info is below them" do
     rooms = for id <- ~w(den attic hall), do: room(id, [])
 
     assert Ring.settings(rooms) == [
              [{"settings", "den"}, {"settings", "attic"}],
-             [{"settings", "hall"}]
+             [{"settings", "hall"}],
+             [Ring.info()]
            ]
   end
 

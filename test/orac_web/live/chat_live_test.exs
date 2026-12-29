@@ -227,6 +227,7 @@ defmodule OracWeb.ChatLiveTest do
           "/",
           "/rooms",
           "/settings",
+          "/info",
           "/devices/home/the-den",
           "/devices/home/the-den/television"
         ] do

@@ -13,6 +13,9 @@ defmodule OracWeb.Ring do
   alias Orac.House.{Panel, Room, Tile}
   alias OracWeb.{HiddenRooms, NewDevices, Tiles}
 
+  # The settings have a key that is no room. The id of a room has two parts, eg `home/kitchen`, so no room has this one.
+  @info {"settings", "info"}
+
   # As in assets/css/app.css, on a screen that shows the ring.
   @columns 3
   @columns_of_settings 2
@@ -80,10 +83,16 @@ defmodule OracWeb.Ring do
   @spec on_a_card(NewDevices.t()) :: rows()
   def on_a_card(run), do: run |> NewDevices.places() |> Enum.chunk_every(@columns_of_a_card)
 
-  @doc "The places of these rooms in the settings."
+  @doc "The places in the settings: these rooms, and below them the way to the page Info."
   @spec settings([Room.t()]) :: rows()
-  def settings(rooms),
-    do: rooms |> Enum.map(&HiddenRooms.place(&1.id)) |> Enum.chunk_every(@columns_of_settings)
+  def settings(rooms) do
+    places = for room <- rooms, do: HiddenRooms.place(room.id)
+    Enum.chunk_every(places, @columns_of_settings) ++ [[@info]]
+  end
+
+  @doc "The place of the key in the settings that leads to the page Info."
+  @spec info() :: Tiles.place()
+  def info, do: @info
 
   @doc "The places in the list of these rooms. It has as many columns as the settings."
   @spec list([Room.t()]) :: rows()

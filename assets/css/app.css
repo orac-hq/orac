@@ -1548,24 +1548,49 @@ body {
     }
   }
 
-  /* What an administrator has above the rooms, in the settings. */
-  .files-key {
+  /* What leads away from the settings. */
+  .leads {
     --key: var(--color-way);
+    position: relative;
     display: flex;
     align-items: center;
     gap: 0.75rem;
     background: var(--key);
     font-family: var(--font-display);
     text-align: left;
+    outline-offset: 3px;
     touch-action: manipulation;
 
     & > :first-child {
       flex: 1;
     }
+  }
 
-    /* The files need a keyboard and a larger screen. */
+  /* What only an administrator has there. The files need a keyboard and a larger screen. */
+  .files-key {
     @variant buttons {
       display: none;
+    }
+  }
+
+  /* Names, each with its value beside it. Nobody can push them, so they have no colour of a key. */
+  .facts {
+    display: grid;
+    flex: 1;
+    grid-template-columns: max-content 1fr;
+    align-content: start;
+    gap: 0.75rem 1.5rem;
+    padding: 0.5rem 0.875rem;
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+
+    & > dt {
+      color: var(--color-quiet);
+    }
+
+    & > dd {
+      font-variant-numeric: tabular-nums;
+      user-select: text;
     }
   }
 

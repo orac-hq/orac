@@ -4,7 +4,8 @@ defmodule OracWeb.HouseLive do
 
   The home page is the remote of one room. The page of the rooms has the tiles of every room that this screen shows, and the
   page of the devices has the devices of one room. A device has a page of its own. In the settings, a person chooses which
-  rooms this screen shows, and in which order. The talk with Claude is a page here too (`OracWeb.Chat`).
+  rooms this screen shows, and in which order. They lead to the page that says which Orac runs. The talk with Claude is a page
+  here too (`OracWeb.Chat`).
 
   `Orac.House` says what there is to show and does what a person asks. `OracWeb.Buttons` says
   what a button means. This page keeps what belongs to one screen only: the room and the device that
@@ -32,7 +33,7 @@ defmodule OracWeb.HouseLive do
 
   require Logger
 
-  alias Orac.{Chat, Editor, Files, HomeAssistant, House, KeptTexts, Phones, SetUp}
+  alias Orac.{Build, Chat, Editor, Files, HomeAssistant, House, KeptTexts, Phones, SetUp}
   alias Orac.HomeAssistant.SignIn
   alias Orac.House.{Device, Key, Panel, Room}
   alias OracWeb.{AppCameras, AppKeys, Buttons, Doors, HiddenRooms, Language, NewDevices}
@@ -49,7 +50,7 @@ defmodule OracWeb.HouseLive do
 
   @impl true
   def mount(_params, session, %{assigns: %{person: person}} = socket) do
-    # A test gives its own house, its own files, phones, folder and clock, and it answers for Home Assistant.
+    # A test gives its own house, its own files, phones, folder, commit and clock, and it answers for Home Assistant.
     house = Map.get(session, "house", House.Server)
     files = Map.get(session, "files", Files.Server)
     phones = Map.get(session, "phones", Phones.Server)
@@ -57,6 +58,7 @@ defmodule OracWeb.HouseLive do
     texts = Map.get_lazy(session, "texts", &KeptTexts.folder/0)
     talk? = Map.get_lazy(session, "talk?", &Chat.possible?/0)
     cameras? = Map.get(session, "cameras?", false)
+    commit = Map.get_lazy(session, "commit", &Build.commit/0)
     clock = Map.get(session, "clock", &Process.send_after(self(), &1, &2))
 
     if connected?(socket) do
@@ -103,7 +105,8 @@ defmodule OracWeb.HouseLive do
        wrong?: wrong?(person, files),
        let_in?: person.administrator? and Doors.inside?(),
        phones: phones,
-       phones?: false
+       phones?: false,
+       commit: commit
      )
      |> SettingUp.hear()
      |> open_chat()}
@@ -492,6 +495,7 @@ defmodule OracWeb.HouseLive do
           <.live_component module={OracWeb.LetIn} id="let-in-tile" person={@person} ask={@ask} />
         </:let_in>
       </.settings>
+      <.info :if={@shown == :info} version={Build.version()} commit={@commit} talk?={@talk?} />
       <.devices
         :for={{:devices, ring, buttons, list} <- @values}
         rooms={@rooms}
@@ -656,7 +660,7 @@ defmodule OracWeb.HouseLive do
       do: place(assigns)
   end
 
-  defp place(%{page: page}) when page in [:chat, :set_up], do: nil
+  defp place(%{page: page}) when page in [:info, :chat, :set_up], do: nil
   defp place(assigns), do: Ring.place(rows(assigns), [assigns.ring | wanted(assigns)])
 
   # Where the ring begins. On the page of the devices of a room, that is at the one that this screen used last.
@@ -835,6 +839,7 @@ defmodule OracWeb.HouseLive do
   defp name(%{page: :rooms}), do: "Rooms"
   defp name(%{page: :set_up}), do: "Not set up yet"
   defp name(%{page: :settings}), do: "Settings"
+  defp name(%{page: :info}), do: "Info"
   defp name(%{page: :devices}), do: "Devices"
   defp name(%{page: :chat}), do: "Talk to Orac"
   defp name(%{page: :device} = assigns), do: open_device(assigns).name
@@ -890,6 +895,7 @@ defmodule OracWeb.HouseLive do
       shown(assigns) == :first_day -> SettingUp.push_first(socket)
       place == nil -> socket
       place == NewDevices.place() -> push_patch(socket, to: ~p"/set-up")
+      place == Ring.info() -> push_patch(socket, to: ~p"/info")
       page == :settings -> switch_room(socket, elem(place, 1))
       true -> push_tile(socket, place)
     end

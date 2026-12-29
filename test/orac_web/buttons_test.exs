@@ -285,6 +285,11 @@ defmodule OracWeb.ButtonsTest do
     end
   end
 
+  test "success: the page Info has nothing to push, and S goes back to the settings" do
+    assert Buttons.action(:info, "KeyA") == nil
+    assert Buttons.action(:info, "KeyS") == {:go, :settings}
+  end
+
   test "success: on the first page of a new house, A pushes its one key, and S opens the settings" do
     assert Buttons.action(:first_day, "KeyA") == :push
     assert Buttons.action(:first_day, "KeyS") == {:go, :settings}
@@ -313,7 +318,7 @@ defmodule OracWeb.ButtonsTest do
 
   # A computer has this key. The handheld has its B.
   test "success: Escape goes back, also from the page of a thing that has no Back" do
-    for screen <- [:rooms, :settings, :devices],
+    for screen <- [:rooms, :settings, :info, :devices],
         do: assert(Buttons.action(screen, "Escape") == {:go, :home})
 
     assert Buttons.action(:remote, "Escape", remote()) == {:key, :back}

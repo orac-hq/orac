@@ -25,7 +25,7 @@ defmodule OracWeb.Buttons do
   - `:no`: the no to a question, or the end of a card without an answer.
   - `:type`: the field for a text on the television.
   - `{:go, page}`: another page. No button goes to the houses, because only the native app has that list. The settings have
-    a button on the page of the rooms alone, because their key is there.
+    a button only where their key is: on the page of the rooms, and on the page Info, which leads back to them.
   - `{:room, number}`: the room that has this number in the list. The whole house has the 0.
   """
   @type action ::
@@ -55,6 +55,7 @@ defmodule OracWeb.Buttons do
           | :no_answer
           | :rooms
           | :settings
+          | :info
           | :devices
           | :device
           | :group
@@ -163,6 +164,7 @@ defmodule OracWeb.Buttons do
     no_answer: [@to_rooms, @to_devices, @to_chat],
     rooms: @tiles ++ @room_numbers ++ [@to_settings, @to_home, @to_devices, @to_chat],
     settings: @tiles ++ [@more, @to_home, @to_rooms, @to_devices, @to_chat],
+    info: [@to_settings, @to_home, @to_rooms, @to_devices, @to_chat],
     devices: @tiles ++ [@more, @to_home, @to_rooms, @to_chat],
     device: [@to_rooms, @to_devices, @to_chat],
     group: @tiles ++ [@more, @to_rooms, @to_devices, @to_chat],

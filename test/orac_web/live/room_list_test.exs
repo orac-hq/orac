@@ -159,7 +159,7 @@ defmodule OracWeb.RoomListTest do
     test "failure: a page that is about no room has none", context do
       house = TestHouse.start(context.test)
 
-      for path <- ["/rooms", "/settings"], page = open(context.conn, house, path) do
+      for path <- ["/rooms", "/settings", "/info"], page = open(context.conn, house, path) do
         render_hook(page, "open_list")
         refute has_element?(page, "[data-list], #room-list")
       end

@@ -11,7 +11,7 @@ defmodule Orac.Voice.Events do
   the two ends a command.
   """
 
-  alias Orac.{Voice, Wyoming}
+  alias Orac.{Build, Voice, Wyoming}
   alias Orac.Voice.Choice
 
   @typedoc """
@@ -97,7 +97,7 @@ defmodule Orac.Voice.Events do
       description: "One remote control for the whole house",
       attribution: %{name: "Orac", url: "https://github.com/orac-hq/orac"},
       installed: true,
-      version: to_string(Application.spec(:orac, :vsn))
+      version: Build.version()
     }
   end
 

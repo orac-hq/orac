@@ -741,7 +741,8 @@ defmodule OracWeb.HouseLiveTest do
 
       for {path, rows} <- pages do
         places = rows |> Enum.concat() |> Enum.map(&Tiles.dom_id/1)
-        sees = conn |> open(house, path) |> attributes(".tile, [role=switch]", "id")
+        pushes = ".tile, [role=switch], #" <> Tiles.dom_id(Ring.info())
+        sees = conn |> open(house, path) |> attributes(pushes, "id")
         assert Enum.sort(sees) == Enum.sort(places)
       end
     end
@@ -752,7 +753,7 @@ defmodule OracWeb.HouseLiveTest do
     } do
       house = TestHouse.start(test)
 
-      for {path, title} <- [{"/rooms", "Rooms"}, {"/settings", "Settings"}],
+      for {path, title} <- [{"/rooms", "Rooms"}, {"/settings", "Settings"}, {"/info", "Info"}],
           strange <- ["id[][a]=b", "id[]=home&id[]=the-attic"] do
         page = open(conn, house, "#{path}?#{strange}")
         assert page_title(page) == "Made-up house: #{title}"
@@ -1976,7 +1977,7 @@ defmodule OracWeb.HouseLiveTest do
     test "invariant: in an English home, no page says anything of it", %{house: house, open: open} do
       speaks(house, "en-GB")
 
-      for path <- ["/", "/rooms", "/devices/home/the-barn", "/settings", "/chat"],
+      for path <- ["/", "/rooms", "/devices/home/the-barn", "/settings", "/info", "/chat"],
           do: refute(path |> open.() |> has_element?("[lang]"))
     end
 
@@ -2367,6 +2368,60 @@ defmodule OracWeb.HouseLiveTest do
       refute has_element?(page, "#move")
       assert settings(page) == before
       assert attributes(page, "#settings", "data-room-order") == [""]
+    end
+  end
+
+  describe "the page Info" do
+    @hash "5657b3b9d0c1e2f3a4b5c6d7e8f90a1b2c3d4e5f"
+
+    defp built_from(conn, commit), do: init_test_session(conn, %{"commit" => commit})
+    defp info_key(rest \\ ""), do: "#" <> Tiles.dom_id(Ring.info()) <> rest
+
+    test "success: the settings lead each person to it, and it says which Orac runs", %{
+      conn: conn,
+      test: test
+    } do
+      page = conn |> built_from(@hash) |> open(TestHouse.start(test), "/settings")
+      page |> element(info_key(), "Info") |> render_click()
+      assert_patched(page, "/info")
+      assert page_title(page) == "Info"
+      assert texts(page, "#info dt") == ["Version", "Commit"]
+      assert texts(page, "#info dd") == [Orac.Build.version(), "5657b3b"]
+
+      page |> element("#to-settings") |> render_click()
+      assert_patched(page, "/settings")
+    end
+
+    test "success: an Orac that does not know its commit says only its version", %{
+      conn: conn,
+      test: test
+    } do
+      page = conn |> built_from(nil) |> open(TestHouse.start(test), "/info")
+      assert texts(page, "#info dt") == ["Version"]
+      assert texts(page, "#info dd") == [Orac.Build.version()]
+    end
+
+    test "success: the arrows go below the last room to it, A opens it, and S goes back", %{
+      conn: conn,
+      test: test
+    } do
+      page = open(conn, TestHouse.start(test), "/settings")
+      for _row <- 1..3, do: button(page, "ArrowDown")
+      assert has_element?(page, info_key("[data-ring]"))
+      button(page, "KeyA")
+      assert_patched(page, "/info")
+      button(page, "KeyS")
+      assert_patched(page, "/settings")
+    end
+
+    # Info is no place for a room.
+    test "success: a room that the arrows move stays above it", %{conn: conn, test: test} do
+      page = open(conn, TestHouse.start(test), "/settings")
+      page |> element(~s([id="move-home/the-loft"])) |> render_click()
+      before = attributes(page, "#own-rooms > *", "data-place")
+      button(page, "ArrowDown")
+      assert attributes(page, "#own-rooms > *", "data-place") == before
+      assert has_element?(page, "#move")
     end
   end
 

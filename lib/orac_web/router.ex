@@ -60,6 +60,7 @@ defmodule OracWeb.Router do
       live "/rooms", HouseLive, :rooms
       live "/set-up", HouseLive, :set_up
       live "/settings", HouseLive, :settings
+      live "/info", HouseLive, :info
       live "/chat", HouseLive, :chat
       # The id of a room or a device is a path, eg `home/kitchen/samsung-tv`.
       live "/devices/*id", HouseLive, :devices

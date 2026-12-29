@@ -1,8 +1,8 @@
 defmodule OracWeb.Screens do
   @moduledoc """
-  The pages: the remote of one room, the tiles of every room, the devices of one room, one device, and the settings. The
-  files, the chat and the devices that are not set up yet have modules of their own (`OracWeb.FileScreens`, `OracWeb.Chat` and
-  `OracWeb.SetUpScreens`).
+  The pages: the remote of one room, the tiles of every room, the devices of one room, one device, the settings, and which
+  Orac runs. The files, the chat and the devices that are not set up yet have modules of their own (`OracWeb.FileScreens`,
+  `OracWeb.Chat` and `OracWeb.SetUpScreens`).
 
   One rule holds on all of them. What goes on and off has a switch, what opens a page has an arrow, and what shows the picture
   of a camera has a small camera. Only the page of the rooms has neither of the last two, because it has no room for them.
@@ -21,12 +21,13 @@ defmodule OracWeb.Screens do
   alias Orac.Chat.Words
   alias Orac.{Clock, HomeAssistant}
   alias Orac.House.{Device, Room, Tile}
-  alias OracWeb.{HiddenRooms, Language, Question, RoomOrder, SentText, Tiles}
+  alias OracWeb.{HiddenRooms, Language, Question, Ring, RoomOrder, SentText, Tiles}
 
   # The pages that have no way of their own at the bottom.
   @pages_of_others %{
     device: :devices,
     settings: :rooms,
+    info: :rooms,
     files: :rooms,
     phones: :rooms,
     set_up: :rooms
@@ -138,7 +139,7 @@ defmodule OracWeb.Screens do
       id="page-files"
       aria-label={if @wrong?, do: "Files, one has a mistake", else: "Files"}
       phx-click={go(:files, nil)}
-      class="setting files-key"
+      class="setting leads files-key"
     >
       <span>Files</span>
       <.sign :if={@wrong?} mark={:failed} />
@@ -150,8 +151,32 @@ defmodule OracWeb.Screens do
   # An administrator has it too, while phones can reach Orac and there is something for a trusted one.
   defp phones_key(assigns) do
     ~H"""
-    <button type="button" id="page-phones" phx-click={go(:phones, nil)} class="setting files-key">
+    <button
+      type="button"
+      id="page-phones"
+      phx-click={go(:phones, nil)}
+      class="setting leads files-key"
+    >
       <span>Trusted phones</span><.icon name="more" class="h-6" />
+    </button>
+    """
+  end
+
+  attr :ring?, :boolean, required: true
+
+  # Each person has it, below the rooms.
+  defp info_key(assigns) do
+    ~H"""
+    <button
+      type="button"
+      id={Tiles.dom_id(Ring.info())}
+      phx-click={JS.patch(~p"/info")}
+      data-ring={@ring?}
+      data-codes={@ring? && Buttons.codes(:push)}
+      class="setting leads"
+    >
+      <span>Info</span><.icon name="more" class="h-6" />
+      <span :if={@ring?} class="ring-name">{Buttons.name(:push)}</span>
     </button>
     """
   end
@@ -813,7 +838,7 @@ defmodule OracWeb.Screens do
     >
       <.files_key :if={@files?} wrong?={@wrong?} />
       <.form :if={@sign_out?} for={%{}} id="sign-out" action={~p"/sign-out"} class="grid">
-        <button class="setting files-key"><span>Sign out</span></button>
+        <button class="setting leads files-key"><span>Sign out</span></button>
       </.form>
       {render_slot(@let_in)}
       <.phones_key :if={@phones?} />
@@ -843,6 +868,7 @@ defmodule OracWeb.Screens do
           />
         </li>
       </ol>
+      <.info_key ring?={@ring == Ring.info()} />
     </section>
     """
   end
@@ -929,6 +955,29 @@ defmodule OracWeb.Screens do
     </div>
     """
   end
+
+  @doc "Which Orac runs."
+  attr :version, :string, required: true
+  attr :commit, :string, required: true, doc: "as `Orac.Build` gives it, so it can be `nil`"
+  attr :talk?, :boolean, default: true, doc: "as on the home page"
+
+  def info(assigns) do
+    ~H"""
+    <header class="top-room">
+      <.name_key to={:settings} label="Info, back to the settings" button?={true}>Info</.name_key>
+      <.talk_key :if={@talk?} />
+    </header>
+    <dl id="info" class="facts">
+      <dt>Version</dt>
+      <dd id="version">{@version}</dd>
+      <dt :if={@commit}>Commit</dt>
+      <dd :if={@commit} id="commit">{short(@commit)}</dd>
+    </dl>
+    """
+  end
+
+  # As GitHub writes the hash of a commit.
+  defp short(hash), do: String.slice(hash, 0, 7)
 
   # ---- The tiles
 
