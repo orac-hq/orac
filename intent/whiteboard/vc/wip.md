@@ -3,9 +3,9 @@ node: vc
 name: Validation Claude
 role: validation
 session_id: a40bee46-46e4-48bf-850b-d8fd08ab26b6
-heartbeat_at: 2026-12-29 10:40Z
+heartbeat_at: 2026-12-29 11:24Z
 status: active
-focus: "Version 0.1.4 is out, and the guides and the plan say what it does. The next version has no day yet"
+focus: "Version 0.1.4 is out, and now it has an app for the Mac too. The next version has no day yet"
 claims: []
 ---
 

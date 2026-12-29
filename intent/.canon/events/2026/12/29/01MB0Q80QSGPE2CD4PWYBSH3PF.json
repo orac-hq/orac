@@ -1,0 +1,15 @@
+{
+  "id": "01MB0Q80QSGPE2CD4PWYBSH3PF",
+  "ts": "2026-12-29T10:58:55.354Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "wp.new",
+  "subject": {
+    "type": "wp",
+    "id": "ST52919be1ca985f5a/d210d4f0"
+  },
+  "payload": {
+    "scope": "S",
+    "title": "Orac's Mac app comes with each release"
+  }
+}

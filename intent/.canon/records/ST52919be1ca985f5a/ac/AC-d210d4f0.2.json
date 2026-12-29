@@ -1,0 +1,8 @@
+{
+  "id": "AC-d210d4f0.2",
+  "text": "The app from that page is signed and has Apple's check. So macOS asks only its usual question about an app from the internet, and then opens it.",
+  "kind": "non-test",
+  "state": {
+    "is": "unsatisfied"
+  }
+}

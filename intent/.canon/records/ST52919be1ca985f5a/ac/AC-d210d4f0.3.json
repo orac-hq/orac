@@ -1,0 +1,8 @@
+{
+  "id": "AC-d210d4f0.3",
+  "text": "`bin/devbin release` builds the app, signs it, and has Apple check it before the version gets its tag. A fault in one of these steps stops the release.",
+  "kind": "non-test",
+  "state": {
+    "is": "unsatisfied"
+  }
+}

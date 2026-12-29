@@ -1,0 +1,9 @@
+{
+  "id": "AC-d210d4f0.1",
+  "text": "The page of Orac 0.1.4 has `Orac.app.zip` and `SHA256SUMS`, and the checksum is right.",
+  "kind": "non-test",
+  "state": {
+    "is": "satisfied",
+    "evidence": "The page of v0.1.4 has both files since 11:20Z on 29 December 2026. The app was loaded from the public link, and its checksum is that of SHA256SUMS and of GitHub."
+  }
+}

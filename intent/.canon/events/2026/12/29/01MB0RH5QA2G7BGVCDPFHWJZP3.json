@@ -1,0 +1,14 @@
+{
+  "id": "01MB0RH5QA2G7BGVCDPFHWJZP3",
+  "ts": "2026-12-29T11:21:23.946Z",
+  "principal": "Matthew Sinclair <hello@matthewsinclair.com>",
+  "project_id": "c3b267ea-58dd-4de0-bcd3-96d336e411a9",
+  "op": "ac.satisfy",
+  "subject": {
+    "type": "ac",
+    "id": "ST52919be1ca985f5a/AC-d210d4f0.4"
+  },
+  "payload": {
+    "evidence": "README.md and https://builtwithorac.dev have the link to releases/latest/download/Orac.app.zip since 11:21Z on 29 December 2026."
+  }
+}
